@@ -54,7 +54,7 @@ select,input,textarea{font:16px Inter,sans-serif;color:var(--ink);background:var
 .instr{margin:0 0 12px;max-width:75ch;white-space:pre-line}
 .paper{background:#fff;color:#111;border-radius:12px;border:1px solid var(--line);padding:8px;min-height:120px;max-height:56vh;overflow:auto;position:relative;color-scheme:light}
 .paper.flash{display:flex;justify-content:center;align-items:center;min-height:220px}
-.paper.flash #score{width:min(100%,420px)}.paper.flash #score svg{margin:0 auto}
+.paper.flash #score{width:auto;max-width:100%}.paper.flash #score svg{margin:0 auto}
 #score svg{display:block}
 .paper .now path,.paper .now{fill:#c8102e;stroke:#c8102e}
 .paper .ok path,.paper .ok{fill:#11804a;stroke:#11804a}
@@ -123,12 +123,13 @@ td.n{white-space:nowrap}
  body.running{overflow:hidden}
  body.running .lid,body.running .monitor{display:none}
  #v-run:not([hidden]){position:fixed;inset:0;z-index:5;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:0}
- #v-run:not([hidden]):has(#summary:not([hidden])){grid-template-columns:minmax(0,1fr) 250px}
  #v-run .runmain{order:0;min-width:0;height:100dvh;overflow:hidden;display:flex;flex-direction:column;gap:4px;padding:6px 6px 4px max(6px,env(safe-area-inset-left))}
  #v-run .runside{order:1;min-width:0;height:100dvh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:6px max(8px,env(safe-area-inset-right)) 8px 8px;border-left:1px solid var(--line);background:var(--card)}
  .runmain .stage{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px}
  .runmain .paper{flex:1;min-height:0;max-height:none;padding:4px}
- .runmain .stage>.kbd svg{max-height:15dvh;width:auto;max-width:100%;margin:0 auto}
+ .runmain .paper.flash{min-height:0}
+ .runmain .stage>.kbd{flex:none}.runmain .kbd.tap{max-width:none}
+ .runmain .stage>.kbd svg{width:100%;height:auto;max-height:30dvh;margin:0 auto}
  .runmain .kbd{margin-top:0}
  .runmon svg{display:block;height:24px;max-height:none;width:100%}
  #v-run .runmain{position:relative}.runmain .bar{position:absolute;left:6px;right:6px;top:1px;margin:0;height:3px;z-index:1}
@@ -146,20 +147,43 @@ td.n{white-space:nowrap}
  .runside .instr{margin:0;font-size:13px}
  .runside .live{min-height:0;font-size:14px;gap:8px}.runside .live b{font-size:17px}.runside .live:empty{display:none}
  .runside .controls{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;margin:0;gap:6px}
- .runside .controls>.go,.runside .controls>[aria-label=Tempo],.runside .controls>.seg{grid-column:1/3}
+ .runside .controls>.go,.runside .controls>[aria-label=Tempo],.runside .controls>[aria-label=Piece],.runside .controls>.seg{grid-column:1/3}
+ .runside .step span{min-width:0}
  .runside .controls>.btn:not(.go){font-size:12.5px;padding:4px}
  .runside .controls>[aria-label=Piece] button{min-width:26px;padding:0 2px}.runside .controls>[aria-label=Piece] span{font-size:13px}
  .runside .btn,.runside .btn.go{min-width:0;width:100%;padding:6px 8px;min-height:36px;font-size:14px}
  .runside .step,.runside .seg{display:flex;width:100%;min-height:36px}.runside .step span{flex:1}.runside .seg button{flex:1;padding:6px 4px;font-size:13px}
  .runside .step[hidden]{display:none}
  .runside .sum{padding:0;border:0;background:none;margin:0}
- .runside .stats{grid-template-columns:1fr 1fr;gap:6px;margin:0 0 6px}.runside .stat{padding:5px 7px}.runside .stat b{font-size:18px}.runside .stat span{font-size:11px}
+ .runside .stats{grid-template-columns:1fr 1fr;gap:6px;margin:0}.runside .stat{padding:5px 7px}.runside .stat b{font-size:18px}.runside .stat span{font-size:11px}
  .runside .sum p{margin:4px 0;font-size:13px}.runside .sum h3{font-size:14px;margin-bottom:4px}
- .runside .rate{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}.runside .rate .btn{padding:4px;min-height:34px;font-size:13px}
- .runside textarea{min-height:40px}
- .lid{padding-top:8px}.lidrow{flex-wrap:nowrap}.tabs{margin-top:6px}
- .items{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
- main{padding-top:12px}
+ .runside .rate{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0}.runside .rate .btn{padding:4px;min-height:34px;font-size:13px}
+ .runside textarea{min-height:40px;font-size:14px}
+ #v-run .runside #summary{order:4}#v-run .runside #controls{order:5}
+ .runside:has(#summary:not([hidden])) #controls>.go{display:none}
+ .runside .sum>.note{display:none}.runside .sum{display:flex;flex-direction:column;gap:6px}.runside .sum>.controls{order:-1}.runside .sum>h3{order:-2}.runside .sum>.controls{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0}.runside .sum>.controls .btn{font-size:13px;padding:4px}
+ /* lists: one header row, tiles that fit the short screen, plan hand-over in a side column */
+ .lid{display:flex;align-items:center;gap:10px;height:48px;border-bottom-width:3px;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+ .lidrow{display:contents}
+ .lid h1{order:0;font-size:17px;white-space:nowrap;flex:none}.lid .sub{order:1;font-size:12px;flex:none}
+ .tabs{order:2;margin:0;align-self:flex-end;gap:2px;flex:none}.tabs button{min-height:38px;padding:6px 12px;font-size:14px;white-space:nowrap}
+ .lid .grow{order:3}.lid .streak{order:4;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+ .lid .pill{order:5;min-height:34px;padding:4px 12px;font-size:13px;max-width:150px;flex:none}.lid .pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ main{max-width:none;padding:8px max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
+ #v-plan:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 172px;gap:6px 12px;align-items:start}
+ #v-plan .planbar{grid-column:1;margin:0;font-size:13px;min-height:28px}
+ #v-plan .planbar select{min-height:30px;padding:2px 8px;font-size:13px;max-width:240px}
+ #v-plan .coach{display:none}
+ #v-plan .items{grid-column:1}
+ #v-plan .bridge{grid-column:2;grid-row:1/4;margin:0;padding:10px;position:sticky;top:8px}
+ .bridge .controls{display:grid;gap:8px}.bridge .btn,.bridge .btn.go{width:100%;min-width:0;min-height:40px;padding:6px 10px;font-size:14px}
+ .items{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
+ .item{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:7px 10px;min-height:54px;align-content:center;align-items:baseline}
+ .item>span:first-child{display:contents}
+ .item h3{grid-column:1/3;font-size:15px;line-height:1.2}
+ .item p{grid-column:1;margin:0;font-size:12px}
+ .item .done{grid-column:1/3;font-size:12px;max-width:none;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.item .done:empty{display:none}
+ #v-log table{font-size:13px}#v-log th,#v-log td{padding:5px 8px}
 }
 @media(max-width:600px){.lid h1{font-size:21px}.controls{gap:8px}.btn{padding:10px 12px}.btn.go{min-width:96px}
  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:5.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5em;margin-inline-start:-5.5em;color:var(--mut)}.stack td:empty{display:none}}
@@ -627,7 +651,7 @@ td.n{white-space:nowrap}
 /* Piano practice page: plan loading, runners for each engine, MIDI, audio, logging. */
 {
   'use strict';
-  const PE = window.PE, VERSION = '1.8.0';
+  const PE = window.PE, VERSION = '1.9.0';
   const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -779,7 +803,7 @@ td.n{white-space:nowrap}
     b.title = state === 'no-device' ? 'Plug the piano in by USB, turn it on, then tap here again' : '';
     writeEnv(); renderMonitor();
     runMon();
-    if (S.run && S.run.eng.midiChanged && !S.run.on) S.run.eng.midiChanged(S.run);
+    if (S.run && !S.run.broken && S.run.eng && S.run.eng.midiChanged && !S.run.on) S.run.eng.midiChanged(S.run);
   }
   /* live strip under the header: the keyboard lights up with what the piano sends; one line only when nothing arrives */
   const lastNotes = []; let monWatch = 0;
@@ -844,9 +868,11 @@ td.n{white-space:nowrap}
 
   /* ---------------- keyboard drawing ---------------- */
   const isBlack = m => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
-  function kbdSvg(lo, hi, marks, label) {
+  /* aspect (width/height of the box it must fill) widens the keys instead of stretching the drawing */
+  function kbdSvg(lo, hi, marks, label, aspect) {
     while (isBlack(lo)) lo--; while (isBlack(hi)) hi++;
-    const W = 24, H = 100, BW = 14, BH = 62, wx = {}; let n = 0;
+    let nw = 0; for (let m = lo; m <= hi; m++) if (!isBlack(m)) nw++;
+    const W = aspect > 0 ? Math.max(24, Math.min(90, aspect * 100 / Math.max(1, nw))) : 24, H = 100, BW = Math.round(W * 0.58), BH = 62, wx = {}; let n = 0;
     for (let m = lo; m <= hi; m++) if (!isBlack(m)) wx[m] = (n++) * W;
     let s = '<svg viewBox="0 0 ' + n * W + ' ' + H + '" role="img" aria-label="' + esc(label || 'Piano keyboard') + '">';
     for (let m = lo; m <= hi; m++) if (!isBlack(m)) {
@@ -863,13 +889,51 @@ td.n{white-space:nowrap}
   }
 
   /* ---------------- score rendering ---------------- */
+  /* a keyboard under the music, full width in landscape, about a fifth of the screen high */
+  function kbdAspect() {
+    const st = $('#stage'); if (!st || !LAND() || !st.clientWidth) return 0;
+    return st.clientWidth / Math.round(Math.min(90, Math.max(44, innerHeight * 0.22)));
+  }
+  const LAND = () => { try { return matchMedia('(orientation: landscape)').matches; } catch (e) { return false; } };
+  /* flash: one staff size per run, big enough that the lowest and highest cards still fit the sheet */
+  function flashFit(R, w, H) {
+    const key = w + 'x' + H;
+    if (R.fit && R.fit.key === key) return R.fit.s;
+    const host = $('#score'), p = R.params, pool = (R.pool || []).filter(n => n && isFinite(n.midi)).sort((a, b) => a.midi - b.midi);
+    const probes = [[]];
+    if (pool.length) {
+      probes.push([pool[0]], [pool[pool.length - 1]]);
+      const rnd = PE.rng(7);
+      for (let i = 0; i < 4; i++) { try { probes.push(PE.flashCard(p, R.pool, rnd, '', null)); } catch (e) { break; } }
+    }
+    let uw = 0, uh = 0;
+    for (const n of probes) {
+      try {
+        ABCJS.renderAbc(host, PE.flashAbc(n, p), { staffwidth: 160, scale: 1, paddingtop: 0, paddingbottom: 0, paddingleft: 0, paddingright: 0, selectTypes: false });
+        const svg = host.querySelector('svg');
+        uw = Math.max(uw, parseFloat(svg && svg.getAttribute('width')) || 0); uh = Math.max(uh, parseFloat(host.style.height) || 0);
+      } catch (e) { /* skip this probe */ }
+    }
+    const s = uw > 0 && uh > 0 ? Math.max(1.2, Math.min(3.2, (H - 16) / uh, (w - 16) / uw)) : (w < 400 ? 1.6 : 2);
+    R.fit = { key, s };
+    return s;
+  }
   function renderScore(R, abc, opts) {
     if (!window.ABCJS) throw new Error('The music notation library did not load. Check the connection and reopen the page.');
-    const host = $('#score'), paper = $('#paper'), w = Math.max(260, paper.clientWidth - 24), flash = opts && opts.flash;
-    const fit = flash ? Math.max(1.2, Math.min(2.2, (paper.clientHeight - 30) / ((opts.grand ? 175 : 105)), (w - 20) / 230)) : 1;
-    const params = flash ? { staffwidth: 160, scale: paper.clientHeight ? fit : (w < 400 ? 1.6 : 2), paddingtop: 0, paddingbottom: 0, paddingleft: 0, paddingright: 0, foregroundColor: '#111' }
-      : { staffwidth: w / (w < 520 ? 0.85 : 1.05) - 10, scale: w < 520 ? 0.85 : 1.05, wrap: { minSpacing: 1.6, maxSpacing: 2.7, preferredMeasuresPerLine: w < 520 ? 2 : 4 }, paddingleft: 4, paddingright: 4, foregroundColor: '#111' };
-    const vis = ABCJS.renderAbc(host, abc, params)[0];
+    const host = $('#score'), paper = $('#paper'), w = Math.max(260, paper.clientWidth - 14), flash = opts && opts.flash, land = LAND();
+    const H = land ? paper.clientHeight : 0;
+    let vis;
+    if (flash) {
+      const s = flashFit(R, w, H > 100 ? H : 236);
+      vis = ABCJS.renderAbc(host, abc, { staffwidth: 160, scale: s, paddingtop: 0, paddingbottom: 0, paddingleft: 0, paddingright: 0, foregroundColor: '#111', selectTypes: false })[0];
+    } else {
+      /* the sheet's own width; in landscape the largest staff size whose lines all fit the sheet's height (else the smallest, and the sheet scrolls) */
+      const scales = land && H > 100 && w >= 400 ? [1.8, 1.65, 1.5, 1.4, 1.3, 1.2, 1.12, 1.05] : [w < 520 ? 0.85 : 1.05];
+      for (const sc of scales) {
+        vis = ABCJS.renderAbc(host, abc, { staffwidth: w - 8, scale: sc, wrap: { minSpacing: 1.6, maxSpacing: 2.7, preferredMeasuresPerLine: 4 }, paddingleft: 4, paddingright: 4, foregroundColor: '#111', selectTypes: false })[0];
+        if (!(parseFloat(host.style.height) > H - 10)) break;
+      }
+    }
     if (!vis) throw new Error('The notation could not be read');
     if (vis.warnings && vis.warnings.length) report('warn', 'abc warnings', { warnings: vis.warnings.slice(0, 5).map(x => String(x).replace(/<[^>]*>/g, '').slice(0, 200)), item: R.item.id });
     return vis;
@@ -1121,7 +1185,7 @@ td.n{white-space:nowrap}
   });
 
   /* ---------------- run view ---------------- */
-  function stopRun() { const R = S.run; if (R && R.on && R.eng.stop) R.eng.stop(R, true, true); }
+  function stopRun() { const R = S.run; if (!R) return; if (R.listening && R.eng.stopListen) R.eng.stopListen(R); if (R.on && R.eng.stop) R.eng.stop(R, true, true); }
   function openRun(item, planDate) {
     stopRun();
     const eng = ENGINES[item.engine];
@@ -1138,11 +1202,12 @@ td.n{white-space:nowrap}
     } catch (e) { runError(e); }
   }
   function runError(e) {
+    if (S.run) S.run.broken = true;
     $('#stage').innerHTML = '<div class="err card">This exercise could not be built: ' + esc(e && e.message) + '</div>'; $('#controls').innerHTML = '';
     report('error', 'setup failed: ' + (e && e.message), { item: S.run && S.run.item.id, plan: S.run && S.run.planDate, stack: String(e && e.stack || '').slice(0, 1200) });
   }
   function act(name, el) {
-    const R = S.run; if (!R) return;
+    const R = S.run; if (!R || R.broken) return;
     if (name === 'go' && !R.on) monArm();
     try { R.eng.act(R, name, el); } catch (e) { report('error', 'action ' + name + ' failed: ' + e.message, { stack: String(e.stack || '').slice(0, 1200) }); toast('Something went wrong: ' + e.message); }
   }
@@ -1200,7 +1265,7 @@ td.n{white-space:nowrap}
     const lastPiece = !R.phrases || R.phraseIdx >= R.phrases.length - 1;
     $('#summary').innerHTML = (s.completed === false ? '<h3>Stopped early</h3>' : '') + (stats ? '<div class="stats">' + stats + '</div>' : '') + extra +
       '<p class="note">How did it feel?</p><div class="rate">' + [4, 3, 2, 1].map(n => '<button class="btn" type="button" data-act="rate" data-n="' + n + '" aria-pressed="false">' + RATING[n] + '</button>').join('') + '</div>' +
-      '<label class="note" for="cmt">Note for Claude</label><textarea id="cmt"></textarea>' +
+      '<label class="note" for="cmt">Note for Claude</label><textarea id="cmt" placeholder="Note for Claude"></textarea>' +
       '<div class="controls"><button class="btn go" type="button" data-act="again">Again</button><button class="btn" type="button" data-act="' + (lastPiece ? 'nextItem">Next exercise' : 'nextPiece">Next piece') + '</button></div>';
     $('#cmt').addEventListener('input', () => { clearTimeout(R.cmtT); R.cmtT = setTimeout(() => saveComment(R), 700); });
     $('#cmt').addEventListener('blur', () => saveComment(R));
@@ -1254,11 +1319,12 @@ td.n{white-space:nowrap}
         if (!R.phrases) throw new Error('A sight-reading item needs params.abc or params.phrases');
         R.tempo = R.phrases[R.phraseIdx].tempo || p.tempo || 60;
       }
-      let kb = '';
+      let kb = ''; R.kb = null;
       if (R.ex && p.showKeyboard !== false) {
         const ms = R.ex.notes.map(n => n.midi), marks = {};
         R.ex.notes.forEach(n => { marks[n.midi] = { c: ((n.midi - R.ex.rootPc) % 12 + 12) % 12 === 0 ? 'rt' : 'sc', t: n.deg || '' }; });
-        kb = '<div class="kbd">' + kbdSvg(Math.min(...ms), Math.max(...ms), marks, 'Scale tones on the keyboard') + '</div>';
+        R.kb = { lo: Math.min(...ms), hi: Math.max(...ms), marks };
+        kb = '<div class="kbd" id="scKbd"></div>';
       }
       $('#stage').innerHTML = '<div class="live" id="live"></div><div class="paper" id="paper"><div id="score"></div></div>' + kb +
         (p.fingering ? '<p class="note">Fingering: ' + esc(p.fingering) + '</p>' : '');
@@ -1266,6 +1332,7 @@ td.n{white-space:nowrap}
     },
     abc(R) { return R.ex ? R.ex.abc : R.phrases[R.phraseIdx].abc; },
     draw(R) {
+      if (R.kb && $('#scKbd')) $('#scKbd').innerHTML = kbdSvg(R.kb.lo, R.kb.hi, R.kb.marks, 'Scale tones on the keyboard', kbdAspect());
       R.vis = renderScore(R, this.abc(R));
       const ev = eventsOf(R.vis, R.tempo);
       if (!ev.E.length) throw new Error('The notation has no notes to play');
@@ -1275,16 +1342,17 @@ td.n{white-space:nowrap}
     idle(R) { live(R.phrases && R.phrases.length > 1 ? '<span><b>' + (R.phraseIdx + 1) + '</b>/' + R.phrases.length + (R.phrases[R.phraseIdx].title ? ' · ' + esc(R.phrases[R.phraseIdx].title) : '') + '</span>' : ''); },
     controls(R) {
       const wait = midiReady();
+      if (wait && R.params.mode === 'wait' && !R.modeSet) R.mode = 'wait';
+      if (R.mode === 'wait' && !wait) R.mode = 'tempo';
       const multi = R.phrases && R.phrases.length > 1;
       $('#controls').innerHTML = '<button class="btn go" type="button" data-act="go">Start</button>' +
         '<div class="step" role="group" aria-label="Tempo"' + (R.mode === 'wait' ? ' hidden' : '') + '><button type="button" data-act="slower" aria-label="Slower">−</button><span id="tempoV">♩ = ' + R.tempo + '</span><button type="button" data-act="faster" aria-label="Faster">+</button></div>' +
         '<div class="seg" role="group" aria-label="Mode"><button type="button" data-act="mode-tempo" aria-pressed="' + (R.mode === 'tempo') + '">In time</button><button type="button" data-act="mode-wait" aria-pressed="' + (R.mode === 'wait') + '"' + (wait ? '' : ' disabled title="Needs the piano connected"') + '>Wait for me</button></div>' +
         (R.mode === 'tempo' ? '<button class="btn" type="button" data-act="metro" aria-pressed="' + R.metronome + '">' + (R.metronome ? 'Click on' : 'Click off') + '</button>' : '') +
-        '<button class="btn" type="button" data-act="listen">Listen</button>' + soundBtn() +
+        '<button class="btn" type="button" data-act="listen">' + (R.listening ? 'Stop' : 'Listen') + '</button>' + soundBtn() +
         (multi ? '<div class="step" role="group" aria-label="Piece"><button type="button" data-act="prev" aria-label="Previous piece">‹</button><span>Piece</span><button type="button" data-act="next" aria-label="Next piece">›</button></div>' : '');
-      if (R.mode === 'wait' && !wait) R.mode = 'tempo';
     },
-    midiChanged(R) { this.controls(R); },
+    midiChanged(R) { this.controls(R); if (!R.on && !R.listening && $('#summary').hidden) try { this.draw(R); } catch (e) { /* stays */ } },
     act(R, a) {
       if (a === 'sound') return soundAct();
       if (a === 'listen') return R.listening ? this.stopListen(R) : (R.on ? null : this.listen(R));
@@ -1292,7 +1360,7 @@ td.n{white-space:nowrap}
       if (R.on) return;
       if (R.listening && a !== 'metro') this.stopListen(R);
       if (a === 'slower' || a === 'faster') { R.tempo = Math.max(20, Math.min(240, R.tempo + (a === 'slower' ? -4 : 4))); $('#tempoV').textContent = '♩ = ' + R.tempo; Object.assign(R, eventsOf(R.vis, R.tempo)); }
-      if (a === 'mode-tempo' || a === 'mode-wait') { R.mode = a.slice(5); this.controls(R); }
+      if (a === 'mode-tempo' || a === 'mode-wait') { R.mode = a.slice(5); R.modeSet = true; this.controls(R); }
       if (a === 'metro') { R.metronome = !R.metronome; this.controls(R); }
       if ((a === 'prev' || a === 'next') && R.phrases) {
         R.phraseIdx = (R.phraseIdx + (a === 'next' ? 1 : -1) + R.phrases.length) % R.phrases.length;
@@ -1302,7 +1370,10 @@ td.n{white-space:nowrap}
     listen(R) {
       const ac = audio(); this.clear(R); $('#summary').hidden = true; R.listening = true;
       const b0 = ac.currentTime + 0.25, T0 = audioToPerf(b0), E = R.E;
-      E.forEach((e, i) => { const nt = E[i + 1] ? E[i + 1].t : e.t + R.beatMs; const dur = Math.max(0.12, Math.min(2.5, (nt - e.t) / 1000) * 0.95); e.pitches.forEach(m => playNote(b0 + e.t / 1000, m, dur, 66, 0)); });
+      /* notes go out a little ahead of time (as the band does), so Stop really stops the piano too */
+      let next = 0;
+      const feed = () => { while (next < E.length && b0 + E[next].t / 1000 < ac.currentTime + 0.3) { const i = next++, e = E[i], nt = E[i + 1] ? E[i + 1].t : e.t + R.beatMs; const dur = Math.max(0.12, Math.min(2.5, (nt - e.t) / 1000) * 0.95); e.pitches.forEach(m => playNote(b0 + e.t / 1000, m, dur, 66, 0)); } };
+      feed(); R.lfeed = setInterval(feed, 40);
       const end = (E.length ? E[E.length - 1].t : 0) + R.beatMs; let cur = -1;
       const b = document.querySelector('#controls [data-act=listen]'); if (b) b.textContent = 'Stop';
       const loop = () => {
@@ -1315,7 +1386,7 @@ td.n{white-space:nowrap}
       loop();
     },
     stopListen(R) {
-      R.listening = false; cancelAnimationFrame(R.lraf); silence(); this.clear(R);
+      R.listening = false; cancelAnimationFrame(R.lraf); clearInterval(R.lfeed); silence(); this.clear(R);
       const b = document.querySelector('#controls [data-act=listen]'); if (b) b.textContent = 'Listen';
     },
     clear(R) { R.E.forEach(e => { setCls(e.els, 'now', false); setCls(e.els, 'ok', false); setCls(e.els, 'bad', false); }); },
@@ -1342,7 +1413,7 @@ td.n{white-space:nowrap}
       const loop = () => {
         if (!R.on) return;
         const rel = performance.now() - R.t0;
-        if (rel < 0) live('<span><b>' + (count - Math.floor(-rel / R.beatMs)) + '</b></span>');
+        if (rel < 0) live('<span><b>' + Math.max(1, Math.min(count, Math.ceil(-rel / R.beatMs))) + '</b></span>');
         else {
           let i = R.cur; while (i + 1 < R.E.length && R.E[i + 1].t <= rel) i++;
           if (i !== R.cur) { if (R.cur >= 0) setCls(R.E[R.cur].els, 'now', false); R.cur = i; setCls(R.E[i].els, 'now', true); scrollToEl(R.E[i].els[0]); live('<span>Bar <b>' + R.E[i].m + '</b></span>'); }
@@ -1434,18 +1505,24 @@ td.n{white-space:nowrap}
       R.pool = PE.flashPool(p); R.count = Math.max(1, Math.min(200, p.count || 30)); R.flats = PE.keySig(p.key) < 0;
       R.retry = p.retry !== false; R.adaptive = p.adaptive !== false;
       $('#stage').innerHTML = '<div class="live" id="live"></div><div class="paper flash" id="paper"><div id="score"></div><span class="flashfb" id="fb"></span></div>' +
-        '<div class="kbd tap" id="tapKbd"' + (midiReady() ? ' hidden' : '') + '>' + kbdSvg(60, 71, {}, 'Tap the key you read') + '</div>' +
-        '';
+        '<div class="kbd tap" id="tapKbd"' + (midiReady() ? ' hidden' : '') + '></div>';
+      this.tapKbd();
       renderScore(R, PE.flashAbc([], p), { flash: true, grand: R.params.clef === 'grand' });
       setCls([...document.querySelectorAll('#score path')], 'now', false);
       live('');
       $('#controls').innerHTML = '<button class="btn go" type="button" data-act="go">Start</button>';
     },
-    midiChanged(R) { const k = $('#tapKbd'); if (k) k.hidden = midiReady();  },
+    tapKbd() { const k = $('#tapKbd'); if (k) k.innerHTML = kbdSvg(60, 71, {}, 'Tap the key you read', kbdAspect()); },
+    midiChanged(R) {
+      const k = $('#tapKbd'); if (!k) return;
+      const was = k.hidden; k.hidden = midiReady(); if (was === k.hidden) return;
+      if (!k.hidden) this.tapKbd();
+      if (!R.on) try { renderScore(R, PE.flashAbc([], R.params), { flash: true, grand: R.params.clef === 'grand' }); } catch (e) { /* stays */ }
+    },
     act(R, a) { if (a === 'go') return R.on ? this.stop(R, true) : this.start(R); },
     start(R) {
       $('#summary').hidden = true;
-      R.on = true; R.started = new Date(); R.t0 = performance.now(); R.cards = []; R.prev = ''; R.weights = R.adaptive ? {} : null; R.inputs = new Set();
+      clearTimeout(R.nextT); R.on = true; R.started = new Date(); R.t0 = performance.now(); R.cards = []; R.prev = ''; R.weights = R.adaptive ? {} : null; R.inputs = new Set();
       goBtn(R, true); this.next(R);
     },
     next(R) {
@@ -1481,10 +1558,10 @@ td.n{white-space:nowrap}
       R.cards.push({ target: c.target, names: c.notes.map(PE.noteLabel), ok, ms: Math.round(ms), wrong: c.wrong });
       if (R.weights) c.target.forEach(m => { const w = R.weights[m] || 1; R.weights[m] = !ok ? Math.min(8, w * 3) : ms > 2500 ? Math.min(8, w * 1.5) : Math.max(1, w * 0.7); });
       if (ok || hit) { const ps = [...document.querySelectorAll('#score path')]; $('#fb').textContent = '✓ ' + (ms / 1000).toFixed(1) + ' s'; setCls(ps, 'bad', false); setCls(ps, 'ok', true); }
-      setTimeout(() => { if (!R.on) return; if (R.cards.length >= R.count) this.stop(R, false); else this.next(R); }, pause);
+      clearTimeout(R.nextT); R.nextT = setTimeout(() => { if (!R.on) return; if (R.cards.length >= R.count) this.stop(R, false); else this.next(R); }, pause);
     },
     stop(R, early, silent) {
-      if (!R.on) return; clearTimeout(R.limitT); setProg(null); goBtn(R, false);
+      if (!R.on) return; clearTimeout(R.limitT); clearTimeout(R.nextT); setProg(null); goBtn(R, false);
       if (silent || !R.cards.length) { R.on = false; live(''); $('#fb').textContent = ''; try { renderScore(R, PE.flashAbc([], R.params), { flash: true, grand: R.params.clef === 'grand' }); } catch (e) { /* stays */ } return; }
       const g = PE.gradeFlash(R.cards, performance.now() - R.t0);
       g.weakNotes.forEach(w => { w.name = PE.midiLabel(w.midi, R.flats); });
@@ -1603,6 +1680,7 @@ td.n{white-space:nowrap}
       if (!R.on) return;
       clearInterval(R.sched); cancelAnimationFrame(R.raf); silence(); setProg(null); goBtn(R, false);
       document.querySelectorAll('#gBeats i').forEach(el => el.classList.remove('x'));
+      R.gbShown = null; R.kbKey = null; this.showChord(R, 0, -1);
       const rel = performance.now() - R.t0;
       if (silent || (early && !R.notes.length && rel < R.beatMs * 4)) { R.on = false; live(''); return; }
       const barsPlayed = Math.max(0, Math.min(R.total / 4, Math.floor(rel / (R.beatMs * 4))));
@@ -1631,11 +1709,13 @@ td.n{white-space:nowrap}
   renderItems($('#freeItems'), FREE, 'free');
 
   /* ---------------- start-up ---------------- */
-  let rz = 0;
+  let rz = 0, lastW = innerWidth;
   addEventListener('resize', () => {
     clearTimeout(rz); rz = setTimeout(() => {
-      const R = S.run; if (!R || R.on || S.view !== 'run') return;
-      try { if (R.eng === Reader) { R.eng.draw(R); } else if (R.eng === Flash) renderScore(R, PE.flashAbc([], R.params), { flash: true, grand: R.params.clef === 'grand' }); } catch (e) { report('error', 'redraw failed: ' + e.message); }
+      if (innerWidth === lastW) return; /* the phone keyboard opening changes only the height */
+      lastW = innerWidth;
+      const R = S.run; if (!R || R.on || R.broken || R.listening || S.view !== 'run' || !$('#summary').hidden) return;
+      try { if (R.eng === Reader) { R.eng.draw(R); } else if (R.eng === Flash) { Flash.tapKbd(); renderScore(R, PE.flashAbc([], R.params), { flash: true, grand: R.params.clef === 'grand' }); } } catch (e) { report('error', 'redraw failed: ' + e.message); }
     }, 300);
   });
   async function init() {
