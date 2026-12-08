@@ -613,7 +613,7 @@ td.n{white-space:nowrap}
 /* Piano practice page: plan loading, runners for each engine, MIDI, audio, logging. */
 {
   'use strict';
-  const PE = window.PE, VERSION = '1.6.3';
+  const PE = window.PE, VERSION = '1.6.4';
   const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1569,7 +1569,7 @@ td.n{white-space:nowrap}
   });
   async function init() {
     renderPlan();
-    try { if (localStorage.getItem('pp.midi') === '1') connectMidi(true); } catch (e) { /* storage off */ }
+    try { if (!STANDALONE && localStorage.getItem('pp.midi') === '1') connectMidi(true); } catch (e) { /* storage off */ }
     const slow = setTimeout(() => { if (S.dbState === 'loading') $('#planState').textContent = 'Still loading…'; }, 10000);
     if (STANDALONE) {
       clearTimeout(slow); S.dbState = 'local'; document.title = 'Piano practice (piano copy)';
