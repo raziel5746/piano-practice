@@ -133,14 +133,22 @@ td.n{white-space:nowrap}
  .runmon svg{display:block;height:24px;max-height:none;width:100%}
  #v-run .runmain{position:relative}.runmain .bar{position:absolute;left:6px;right:6px;top:1px;margin:0;height:3px;z-index:1}
  .runmain .note{margin:0;font-size:13px}
- .runmain .groove{padding:8px 12px;gap:16px;align-items:center}.runmain .big{font-size:clamp(36px,12dvh,64px)}
- .runmain #gChart{font-size:12px!important;gap:4px!important}.runmain #gChart span{padding:3px 4px!important}
+ .runmain .stage:has(.groove){display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:6px}
+ .runmain .groove{grid-column:1;grid-row:1;margin:0;padding:6px 12px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:120px}
+ .runmain .groove .big{font-size:clamp(30px,11dvh,52px);line-height:1}.runmain .groove .next{font-size:13px}.runmain .groove .live{min-height:0}
+ .runmain #gChart{grid-column:2;grid-row:1;align-content:stretch;font-size:13px!important;gap:3px!important}
+ .runmain #gChart span{padding:2px 4px!important;display:flex;align-items:center;justify-content:center}
+ .runmain #gKbd{grid-column:1/3;grid-row:2;min-height:0;display:flex;align-items:stretch;justify-content:center;margin:0}
+ .runmain #gKbd svg{width:100%;height:100%;max-height:none;max-width:none}
  .runside .runhead{margin:0;gap:6px;flex-wrap:nowrap;min-height:32px}
  .runside .runhead h2{font-size:15px;line-height:1.2;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .runside .back{min-width:32px;min-height:32px;padding:0;font-size:16px}
  .runside .instr{margin:0;font-size:13px}
  .runside .live{min-height:0;font-size:14px;gap:8px}.runside .live b{font-size:17px}.runside .live:empty{display:none}
- .runside .controls{flex-direction:column;align-items:stretch;margin:0;gap:6px}
+ .runside .controls{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;margin:0;gap:6px}
+ .runside .controls>.go,.runside .controls>[aria-label=Tempo],.runside .controls>.seg{grid-column:1/3}
+ .runside .controls>.btn:not(.go){font-size:12.5px;padding:4px}
+ .runside .controls>[aria-label=Piece] button{min-width:26px;padding:0 2px}.runside .controls>[aria-label=Piece] span{font-size:13px}
  .runside .btn,.runside .btn.go{min-width:0;width:100%;padding:6px 8px;min-height:36px;font-size:14px}
  .runside .step,.runside .seg{display:flex;width:100%;min-height:36px}.runside .step span{flex:1}.runside .seg button{flex:1;padding:6px 4px;font-size:13px}
  .runside .step[hidden]{display:none}
@@ -619,7 +627,7 @@ td.n{white-space:nowrap}
 /* Piano practice page: plan loading, runners for each engine, MIDI, audio, logging. */
 {
   'use strict';
-  const PE = window.PE, VERSION = '1.7.1';
+  const PE = window.PE, VERSION = '1.8.0';
   const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -674,7 +682,7 @@ td.n{white-space:nowrap}
   }
   const nodes = [];
   function track(n) { nodes.push(n); if (nodes.length > 4000) nodes.splice(0, 1000); return n; }
-  function silence() { nodes.splice(0).forEach(n => { try { n.stop(); } catch (e) { /* already stopped */ } }); }
+  function silence() { nodes.splice(0).forEach(n => { try { n.stop(); } catch (e) { /* already stopped */ } }); if (typeof outQuiet === 'function') outQuiet(); }
   function env(at, peak, dur, attack) {
     const g = AC.createGain(); g.gain.setValueAtTime(0.0001, at);
     g.gain.exponentialRampToValueAtTime(peak, at + (attack || 0.005)); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); return g;
@@ -689,6 +697,32 @@ td.n{white-space:nowrap}
     if (filter) { const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filter; o.connect(f).connect(g); } else o.connect(g);
     g.connect(master); o.start(at); o.stop(at + dur + 0.05);
   }
+  /* notes the app plays go to the piano (MIDI out) when one is connected and Sound is set to Piano; drums and clicks stay on the phone */
+  S.sound = (() => { try { return localStorage.getItem('pp.sound') || 'piano'; } catch (e) { return 'piano'; } })();
+  const sent = new Map();
+  function midiOut() {
+    if (S.sound !== 'piano' || !S.midiAccess || !S.midiAccess.outputs) return null;
+    let o = null; S.midiAccess.outputs.forEach(x => { if (x.state !== 'disconnected' && (!o || x.name === S.midi.names[0])) o = x; }); return o;
+  }
+  const hasOut = () => !!(S.midiAccess && S.midiAccess.outputs && [...S.midiAccess.outputs.values()].some(x => x.state !== 'disconnected'));
+  /* at = audio-clock time; ch 0 = chords and melody, ch 1 = bass */
+  function playNote(at, midi, dur, vel, ch, synth) {
+    const o = midiOut();
+    if (o) {
+      try {
+        const ts = audioToPerf(at); o.send([0x90 | ch, midi, vel], ts); o.send([0x80 | ch, midi, 0], ts + Math.max(60, dur * 1000));
+        sent.set(midi, ts); return;
+      } catch (e) { report('error', 'MIDI out failed', { err: String(e) }); }
+    }
+    if (synth) synth(); else tone(at, midi, dur, 0.18, 'triangle', 2500);
+  }
+  function outQuiet() {
+    const o = (() => { const s0 = S.sound; S.sound = 'piano'; const r = midiOut(); S.sound = s0; return r; })(); if (!o) return;
+    const off = () => { try { for (const ch of [0, 1]) { o.send([0xB0 | ch, 123, 0]); o.send([0xB0 | ch, 64, 0]); } } catch (e) { /* gone */ } };
+    off(); setTimeout(off, 350);
+  }
+  /* the piano may echo what it receives: ignore a note that matches one the app just sent */
+  const isEcho = (m, now) => { const ts = sent.get(m); return ts != null && Math.abs(now - ts) < 60; };
   function noise(at, dur, vol, freq, type) {
     const s = track(AC.createBufferSource()), f = AC.createBiquadFilter(), g = env(at, vol, dur, 0.002);
     s.buffer = noiseBuf; f.type = type || 'highpass'; f.frequency.value = freq; s.connect(f).connect(g).connect(master); s.start(at); s.stop(at + dur + 0.02);
@@ -730,7 +764,7 @@ td.n{white-space:nowrap}
     if (d.length < 2) return;
     const cmd = d[0] & 0xf0, now = performance.now();
     let t = e.timeStamp; if (!t || Math.abs(t - now) > 3000) t = now;
-    if (cmd === 0x90 && d[2] > 0) noteOn(d[1], t, 'midi');
+    if (cmd === 0x90 && d[2] > 0) { if (!isEcho(d[1], now)) noteOn(d[1], t, 'midi'); }
     else if (cmd === 0x80 || (cmd === 0x90 && d[2] === 0)) noteOff(d[1], t, 'midi');
   }
   function setMidi(state) {
@@ -750,20 +784,17 @@ td.n{white-space:nowrap}
   /* live strip under the header: the keyboard lights up with what the piano sends; one line only when nothing arrives */
   const lastNotes = []; let monWatch = 0;
   function renderMonitor() {
-    const box = $('#monitor'); if (!box) return;
-    if (S.midi.state !== 'connected') { box.hidden = true; return; }
-    box.hidden = false;
-    if (!box.querySelector('.kbd')) box.innerHTML = '<p class="diag" id="monTxt" hidden></p><div class="kbd mon">' + kbdSvg(21, 108, {}, 'Notes coming from the piano') + '</div>';
-    S.midi.connectedAt = S.midi.connectedAt || performance.now();
+    const box = $('#monitor'); if (box) box.hidden = true;
+    if (S.midi.state === 'connected') S.midi.connectedAt = S.midi.connectedAt || performance.now();
     monText();
   }
   /* called when an exercise starts: if the piano has sent nothing 8 s later, say so */
   function monArm() { clearTimeout(monWatch); if (S.midi.state === 'connected' && !S.midi.noteMsgs) monWatch = setTimeout(() => { S.midi.noNotes = !S.midi.noteMsgs; monText(); }, 8000); }
   function monText() {
-    const t = $('#monTxt'); if (!t) return;
+    const t = $('#monTxt');
     const show = S.midi.state === 'connected' && S.midi.noNotes && !S.midi.noteMsgs;
     const msg = show ? 'No notes received from ' + (S.midi.names[0] || 'the piano') + ' (' + (S.midi.msgs || 0) + ' messages)' : '';
-    t.hidden = !show; t.textContent = msg;
+    if (t) { t.hidden = !show; t.textContent = msg; }
     const w = $('#runWarn'); if (w) { w.hidden = !show; w.textContent = msg; }
   }
   let monCountT = 0;
@@ -1203,6 +1234,12 @@ td.n{white-space:nowrap}
     const c = el.value.trim().slice(0, 2000); if (c === (R.savedCmt || '')) return;
     R.savedCmt = c; patchResult(R.resultId, { comment: c });
   }
+  function soundBtn() { return hasOut() ? '<button class="btn" type="button" data-act="sound" aria-pressed="' + (S.sound === 'piano') + '">' + (S.sound === 'piano' ? 'Sound: piano' : 'Sound: phone') + '</button>' : ''; }
+  function soundAct() {
+    S.sound = S.sound === 'piano' ? 'phone' : 'piano'; try { localStorage.setItem('pp.sound', S.sound); } catch (e) { /* storage off */ }
+    const b = document.querySelector('#controls [data-act=sound]'); if (b) { b.textContent = S.sound === 'piano' ? 'Sound: piano' : 'Sound: phone'; b.setAttribute('aria-pressed', String(S.sound === 'piano')); }
+    if (S.sound === 'phone') outQuiet();
+  }
   function goBtn(R, running) { const b = document.querySelector('#controls [data-act=go]'); if (b) { b.textContent = running ? 'Stop' : 'Start'; } }
 
   /* ---------------- engine: reading (phrase and scale) ---------------- */
@@ -1243,13 +1280,17 @@ td.n{white-space:nowrap}
         '<div class="step" role="group" aria-label="Tempo"' + (R.mode === 'wait' ? ' hidden' : '') + '><button type="button" data-act="slower" aria-label="Slower">−</button><span id="tempoV">♩ = ' + R.tempo + '</span><button type="button" data-act="faster" aria-label="Faster">+</button></div>' +
         '<div class="seg" role="group" aria-label="Mode"><button type="button" data-act="mode-tempo" aria-pressed="' + (R.mode === 'tempo') + '">In time</button><button type="button" data-act="mode-wait" aria-pressed="' + (R.mode === 'wait') + '"' + (wait ? '' : ' disabled title="Needs the piano connected"') + '>Wait for me</button></div>' +
         (R.mode === 'tempo' ? '<button class="btn" type="button" data-act="metro" aria-pressed="' + R.metronome + '">' + (R.metronome ? 'Click on' : 'Click off') + '</button>' : '') +
+        '<button class="btn" type="button" data-act="listen">Listen</button>' + soundBtn() +
         (multi ? '<div class="step" role="group" aria-label="Piece"><button type="button" data-act="prev" aria-label="Previous piece">‹</button><span>Piece</span><button type="button" data-act="next" aria-label="Next piece">›</button></div>' : '');
       if (R.mode === 'wait' && !wait) R.mode = 'tempo';
     },
     midiChanged(R) { this.controls(R); },
     act(R, a) {
-      if (a === 'go') return R.on ? this.stop(R, true) : this.start(R);
+      if (a === 'sound') return soundAct();
+      if (a === 'listen') return R.listening ? this.stopListen(R) : (R.on ? null : this.listen(R));
+      if (a === 'go') { if (R.listening) this.stopListen(R); return R.on ? this.stop(R, true) : this.start(R); }
       if (R.on) return;
+      if (R.listening && a !== 'metro') this.stopListen(R);
       if (a === 'slower' || a === 'faster') { R.tempo = Math.max(20, Math.min(240, R.tempo + (a === 'slower' ? -4 : 4))); $('#tempoV').textContent = '♩ = ' + R.tempo; Object.assign(R, eventsOf(R.vis, R.tempo)); }
       if (a === 'mode-tempo' || a === 'mode-wait') { R.mode = a.slice(5); this.controls(R); }
       if (a === 'metro') { R.metronome = !R.metronome; this.controls(R); }
@@ -1257,6 +1298,25 @@ td.n{white-space:nowrap}
         R.phraseIdx = (R.phraseIdx + (a === 'next' ? 1 : -1) + R.phrases.length) % R.phrases.length;
         R.tempo = R.phrases[R.phraseIdx].tempo || R.params.tempo || 60; $('#summary').hidden = true; this.draw(R); this.controls(R);
       }
+    },
+    listen(R) {
+      const ac = audio(); this.clear(R); $('#summary').hidden = true; R.listening = true;
+      const b0 = ac.currentTime + 0.25, T0 = audioToPerf(b0), E = R.E;
+      E.forEach((e, i) => { const nt = E[i + 1] ? E[i + 1].t : e.t + R.beatMs; const dur = Math.max(0.12, Math.min(2.5, (nt - e.t) / 1000) * 0.95); e.pitches.forEach(m => playNote(b0 + e.t / 1000, m, dur, 66, 0)); });
+      const end = (E.length ? E[E.length - 1].t : 0) + R.beatMs; let cur = -1;
+      const b = document.querySelector('#controls [data-act=listen]'); if (b) b.textContent = 'Stop';
+      const loop = () => {
+        if (!R.listening) return;
+        const rel = performance.now() - T0; let i = cur; while (i + 1 < E.length && E[i + 1].t <= rel) i++;
+        if (i !== cur) { if (cur >= 0) setCls(E[cur].els, 'now', false); cur = i; setCls(E[i].els, 'now', true); scrollToEl(E[i].els[0]); }
+        if (rel > end) return this.stopListen(R);
+        R.lraf = requestAnimationFrame(loop);
+      };
+      loop();
+    },
+    stopListen(R) {
+      R.listening = false; cancelAnimationFrame(R.lraf); silence(); this.clear(R);
+      const b = document.querySelector('#controls [data-act=listen]'); if (b) b.textContent = 'Listen';
     },
     clear(R) { R.E.forEach(e => { setCls(e.els, 'now', false); setCls(e.els, 'ok', false); setCls(e.els, 'bad', false); }); },
     start(R) {
@@ -1457,9 +1517,10 @@ td.n{white-space:nowrap}
       this.showChord(R, 0, 0);
       $('#controls').innerHTML = '<button class="btn go" type="button" data-act="go">Start</button>' +
         '<div class="step" role="group" aria-label="Tempo"><button type="button" data-act="slower" aria-label="Slower">−</button><span id="tempoV">♩ = ' + R.tempo + '</span><button type="button" data-act="faster" aria-label="Faster">+</button></div>' +
-        ['drums', 'bass', 'comp'].map(k => '<button class="btn" type="button" data-act="part-' + k + '" aria-pressed="' + R.parts[k] + '">' + { drums: 'Drums', bass: 'Bass', comp: 'Chords' }[k] + (R.parts[k] ? ' on' : ' off') + '</button>').join('');
+        ['drums', 'bass', 'comp'].map(k => '<button class="btn" type="button" data-act="part-' + k + '" aria-pressed="' + R.parts[k] + '">' + { drums: 'Drums', bass: 'Bass', comp: 'Chords' }[k] + (R.parts[k] ? ' on' : ' off') + '</button>').join('') + soundBtn();
       live('');
     },
+    midiChanged(R) { const c = $('#controls'); if (c && !c.querySelector('[data-act=sound]') && hasOut()) c.insertAdjacentHTML('beforeend', soundBtn()); },
     chordAt(R, gb) { const bar = R.bars[Math.floor(gb / 4) % R.bars.length], beat = ((gb % 4) + 4) % 4; return bar[Math.min(bar.length - 1, Math.floor(beat / (4 / bar.length)))]; },
     showChord(R, gb, barIdx) {
       const ch = this.chordAt(R, Math.max(0, gb)), sc = R.scaleFor(ch), marks = {};
@@ -1477,6 +1538,7 @@ td.n{white-space:nowrap}
     },
     act(R, a) {
       if (a === 'go') return R.on ? this.stop(R, true) : this.start(R);
+      if (a === 'sound') return soundAct();
       if (a.startsWith('part-')) { const k = a.slice(5); R.parts[k] = !R.parts[k]; const b = document.querySelector('[data-act="' + a + '"]'); b.setAttribute('aria-pressed', R.parts[k]); b.textContent = { drums: 'Drums', bass: 'Bass', comp: 'Chords' }[k] + (R.parts[k] ? ' on' : ' off'); return; }
       if (R.on) return;
       if (a === 'slower' || a === 'faster') { R.tempo = Math.max(40, Math.min(280, R.tempo + (a === 'slower' ? -4 : 4))); $('#tempoV').textContent = '♩ = ' + R.tempo; }
@@ -1527,11 +1589,11 @@ td.n{white-space:nowrap}
         if (changed || beat === 0) m = near(ch.rootPc);
         else if (nx !== ch || beat === 3) { const target = near(nx.rootPc); m = target + (target > R.lastBass ? -1 : 1); }
         else m = near((ch.rootPc + (beat === 1 ? ch.tones[1] : (ch.tones[2] != null ? ch.tones[2] : 7))) % 12);
-        R.lastBass = m; tone(at, m, b * 0.85, 0.32, 'triangle', 700);
+        R.lastBass = m; playNote(at, m, b * 0.85, 76, 1, () => tone(at, m, b * 0.85, 0.32, 'triangle', 700));
       }
       if (d.comp) {
         const voicing = ch.tones.slice(1).concat(ch.tones.length < 4 ? [] : []).map(t => { const pc = (t + ch.rootPc) % 12; return 52 + ((pc - 4 + 12) % 12); });
-        const hit = (t, len) => voicing.forEach(m => { tone(t, m, len, 0.05, 'sine'); tone(t, m + 12, len * 0.6, 0.015, 'triangle'); });
+        const hit = (t, len) => voicing.forEach(m => playNote(t, m, len, 52, 0, () => { tone(t, m, len, 0.05, 'sine'); tone(t, m + 12, len * 0.6, 0.015, 'triangle'); }));
         if (R.feel === 'swing') { if (beat === 0) hit(at, b * 0.5); if (beat === 1) hit(at + sw, b * 0.7); }
         else if (beat === 1 || beat === 3) hit(at, b * 0.45);
       }
