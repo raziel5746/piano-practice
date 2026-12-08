@@ -61,6 +61,7 @@ select,input,textarea{font:16px Inter,sans-serif;color:var(--ink);background:var
 .paper .bad path,.paper .bad{fill:#e0730b;stroke:#e0730b}
 .flashfb{position:absolute;top:8px;right:12px;font:600 15px Inter,sans-serif}
 .kbd{margin-top:10px}
+.monitor{background:#141416;color:#e9e9ec;padding:8px max(4vw,16px) 10px;font-size:14px}.monitor p{margin:0 auto 6px;max-width:1100px}.monitor b{color:#fff}.monitor .kbd{margin:0 auto;max-width:1100px}.monitor .kbd.mon .on.w,.monitor .kbd.mon .on.b{fill:#2fbf71}.steps{margin:0;padding-left:20px;display:grid;gap:4px}
 .kbd svg{width:100%;height:auto;display:block;touch-action:manipulation}
 .kbd .w{fill:#fff;stroke:#2a2a2a;stroke-width:.6}.kbd .b{fill:#151515}
 .kbd .sc.w{fill:#ffd9df}.kbd .sc.b{fill:#8a2235}
@@ -128,6 +129,7 @@ td.n{white-space:nowrap}
     <button role="tab" id="tab-log" aria-selected="false" data-v="log">Log</button>
   </nav>
 </header>
+<div class="monitor" id="monitor" hidden aria-live="polite"></div>
 <main>
   <section id="v-plan">
     <div class="planbar"><span id="planState">Loading your plan…</span><span class="grow"></span><label for="planPick" hidden id="planPickL">Plan</label><select id="planPick" hidden></select></div>
@@ -570,7 +572,7 @@ td.n{white-space:nowrap}
 /* Piano practice page: plan loading, runners for each engine, MIDI, audio, logging. */
 {
   'use strict';
-  const PE = window.PE, VERSION = '1.1.0';
+  const PE = window.PE, VERSION = '1.2.0';
   const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -670,7 +672,9 @@ td.n{white-space:nowrap}
     S.midi.names = names; setMidi(names.length ? 'connected' : 'no-device');
   }
   function onMidiMsg(e) {
-    const d = e.data; if (!d || d.length < 2) return;
+    const d = e.data; if (!d || !d.length) return;
+    if ((d[0] & 0xf0) !== 0xf0) { S.midi.msgs = (S.midi.msgs || 0) + 1; }
+    if (d.length < 2) return;
     const cmd = d[0] & 0xf0, now = performance.now();
     let t = e.timeStamp; if (!t || Math.abs(t - now) > 3000) t = now;
     if (cmd === 0x90 && d[2] > 0) noteOn(d[1], t, 'midi');
@@ -685,9 +689,36 @@ td.n{white-space:nowrap}
     b.querySelector('span').textContent = txt;
     b.classList.toggle('on', state === 'connected'); b.classList.toggle('bad', ['unsupported', 'blocked'].includes(state));
     b.title = state === 'no-device' ? 'Plug the piano in by USB, turn it on, then tap here again' : '';
-    writeEnv();
+    writeEnv(); renderMonitor();
     if (S.run && S.run.eng.midiChanged && !S.run.on) S.run.eng.midiChanged(S.run);
   }
+  /* live strip under the header: which piano is connected and what it is sending, on every screen */
+  const lastNotes = []; let monWatch = 0;
+  function renderMonitor() {
+    const box = $('#monitor'); if (!box) return;
+    const st = S.midi.state;
+    if (st === 'off' || st === 'connecting' || (!STANDALONE && st === 'blocked')) { box.hidden = true; return; }
+    box.hidden = false;
+    if (!box.querySelector('.kbd')) box.innerHTML = '<p id="monTxt"></p><div class="kbd mon">' + kbdSvg(21, 108, {}, 'Notes coming from the piano') + '</div>';
+    monText();
+    clearTimeout(monWatch);
+    if (st === 'connected' && !S.midi.msgs) monWatch = setTimeout(monText, 8000);
+    S.midi.connectedAt = S.midi.connectedAt || performance.now();
+  }
+  function monText() {
+    const t = $('#monTxt'); if (!t) return;
+    const st = S.midi.state, names = S.midi.names.join(', ');
+    if (st === 'connected') {
+      if (lastNotes.length) t.innerHTML = 'Hearing <b>' + esc(names) + '</b>. Last notes: <b>' + esc(lastNotes.join('  ')) + '</b>';
+      else if (S.midi.msgs) t.innerHTML = 'Connected to <b>' + esc(names) + '</b>. It is sending data but no key presses yet. Play a few keys.';
+      else if (S.midi.connectedAt && performance.now() - S.midi.connectedAt > 7000) t.innerHTML = 'Connected to <b>' + esc(names) + '</b>, but nothing has arrived from it yet. Play a key. If no key lights up below, turn the piano off and on, replug the USB cable, and tap the piano button again.';
+      else t.innerHTML = 'Connected to <b>' + esc(names) + '</b>. Play a key: it lights up below.';
+    } else if (st === 'no-device') t.textContent = 'MIDI works in this browser, but no piano was found. Plug the piano in by USB, turn it on, then tap the piano button again.';
+    else if (st === 'unsupported') t.textContent = 'This browser has no MIDI support. Use Chrome.';
+    else if (st === 'blocked') t.textContent = 'This browser refused MIDI access: ' + (S.midi.err || '') + '. Tap the piano button and allow access when asked.';
+    else t.textContent = '';
+  }
+  function monitorNote(m) { lastNotes.push(PE.midiLabel(m)); if (lastNotes.length > 6) lastNotes.shift(); monText(); }
   let envLast = '', envTimer = 0;
   function writeEnv() {
     clearTimeout(envTimer);
@@ -704,12 +735,13 @@ td.n{white-space:nowrap}
   /* ---------------- note input (MIDI, taps, computer keys) ---------------- */
   const held = new Set();
   function noteOn(m, t, src) {
-    held.add(m); kbdMark(m, true);
+    held.add(m); kbdMark(m, true); if (src === 'midi') monitorNote(m);
     const R = S.run; if (R && R.on && R.eng.onNote) R.eng.onNote(R, m, t, src);
   }
   function noteOff(m) { held.delete(m); kbdMark(m, false); }
   function kbdMark(m, on) {
     const R = S.run;
+    document.querySelectorAll('#monitor [data-m="' + m + '"]').forEach(el => el.classList.toggle('on', !!on));
     document.querySelectorAll('#stage .kbd [data-m="' + m + '"]').forEach(el => {
       if (!on) { el.classList.remove('on', 'off'); return; }
       const good = R && R.eng.isGood ? R.eng.isGood(R, m) : true;
@@ -921,14 +953,17 @@ td.n{white-space:nowrap}
     const plan = $('#bridge'), log = $('#bridgeLog');
     if (STANDALONE) {
       const n = Object.keys(pendingGet()).length;
-      const h = '<h3>Piano copy</h3><p class="note">MIDI works here. Results stay on this device until you copy them back to Claude\'s page.</p>' +
+      const h = (S.plan ? '<h3>Piano copy</h3><p class="note">Results stay on this device until you copy them back to Claude\'s page.</p>' :
+        '<h3>Get today\'s plan</h3><ol class="steps"><li>Open your practice page in Claude and tap <b>Copy today\'s plan</b>, under the exercises.</li><li>Come back here, paste it in the box below and tap <b>Load plan</b>.</li><li>Or skip this and use <b>Free practice</b> above.</li></ol>') +
         '<div class="controls"><button class="btn go" type="button" data-act="copyRes"' + (n || Object.keys(copiedGet()).length ? '' : ' disabled') + '>Copy results for Claude' + (n ? ' (' + n + ' new)' : '') + '</button></div>' +
         '<textarea id="resOut" readonly hidden aria-label="Results code"></textarea>' +
         '<label for="planIn">Plan from Claude\'s page</label><textarea id="planIn" placeholder="Paste the plan code here"></textarea>' +
         '<div class="controls"><button class="btn" type="button" data-act="loadPlan">Load plan</button></div>';
-      plan.innerHTML = h; plan.hidden = false; log.innerHTML = ''; log.hidden = true; return;
+      plan.innerHTML = h; plan.hidden = false; log.innerHTML = ''; log.hidden = true;
+      const items = $('#items'); if (S.plan) items.after(plan); else items.before(plan);
+      return;
     }
-    const blocked = S.midi.state === 'blocked' || store('pp.midiBlocked', 0) === 1;
+    const blocked = true;
     const imp = '<label>Results from the piano copy<textarea class="resIn" placeholder="Paste the results code here"></textarea></label>' +
       '<div class="controls"><button class="btn" type="button" data-act="importRes">Bring in results</button></div>';
     plan.hidden = !blocked;
