@@ -132,13 +132,13 @@ td.n{white-space:nowrap}
 <div class="monitor" id="monitor" hidden aria-live="polite"></div>
 <main>
   <section id="v-plan">
-    <div class="planbar"><span id="planState">Loading your plan…</span><span class="grow"></span><label for="planPick" hidden id="planPickL">Plan</label><select id="planPick" hidden></select></div>
+    <div class="planbar"><span id="planState">Loading…</span><span class="grow"></span><label for="planPick" hidden id="planPickL">Plan</label><select id="planPick" hidden></select></div>
     <div class="coach card" id="coach" hidden><h2 id="planTitle"></h2><p id="planNote"></p></div>
     <ol class="items" id="items"></ol>
     <div class="card bridge" id="bridge" hidden></div>
   </section>
   <section id="v-free" hidden>
-    <p class="note">Built-in exercises for days without a plan. Results go to the log like any other.</p>
+    
     <ol class="items" id="freeItems"></ol>
   </section>
   <section id="v-log" hidden>
@@ -147,7 +147,7 @@ td.n{white-space:nowrap}
     <div class="card bridge" id="bridgeLog" hidden></div>
   </section>
   <section id="v-run" hidden>
-    <div class="runhead"><button class="back" id="backBtn" type="button" aria-label="Back to the plan">←</button><h2 id="runTitle"></h2><span class="grow"></span><span class="tag" id="runTag"></span></div>
+    <div class="runhead"><button class="back" id="backBtn" type="button" aria-label="Back to the plan">←</button><h2 id="runTitle"></h2><span class="grow"></span><span class="tag" id="runTag" hidden></span></div>
     <p class="instr" id="runInstr"></p>
     <div class="stage" id="stage"></div>
     <div class="controls" id="controls"></div>
@@ -572,7 +572,7 @@ td.n{white-space:nowrap}
 /* Piano practice page: plan loading, runners for each engine, MIDI, audio, logging. */
 {
   'use strict';
-  const PE = window.PE, VERSION = '1.4.0';
+  const PE = window.PE, VERSION = '1.5.0';
   const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -662,7 +662,7 @@ td.n{white-space:nowrap}
       if (!STANDALONE) {
         try { localStorage.setItem('pp.midiBlocked', '1'); } catch (x) { /* storage off */ }
         renderBridge();
-        if (!auto) { toast('Claude\'s page isn\'t allowed to use MIDI. Use the piano copy instead, explained under today\'s plan.'); if (S.view === 'plan') $('#bridge').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        if (!auto) { toast('MIDI is blocked here. Use the piano copy.'); if (S.view === 'plan') $('#bridge').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       } else if (!auto) toast('This browser refused MIDI access: ' + S.midi.err);
     }
   }
@@ -689,7 +689,7 @@ td.n{white-space:nowrap}
   function setMidi(state) {
     S.midi.state = state;
     const b = $('#midiBtn'), txt = {
-      off: 'Connect piano', connecting: 'Connecting…', connected: (S.midi.names[0] || 'Piano') + ' connected',
+      off: 'Connect piano', connecting: 'Connecting…', connected: S.midi.names[0] || 'Piano',
       'no-device': 'No piano found', unsupported: 'No MIDI in this browser', blocked: 'MIDI blocked here'
     }[state];
     b.querySelector('span').textContent = txt;
@@ -698,39 +698,26 @@ td.n{white-space:nowrap}
     writeEnv(); renderMonitor();
     if (S.run && S.run.eng.midiChanged && !S.run.on) S.run.eng.midiChanged(S.run);
   }
-  /* live strip under the header: which piano is connected and what it is sending, on every screen */
+  /* live strip under the header: the keyboard lights up with what the piano sends; one line only when nothing arrives */
   const lastNotes = []; let monWatch = 0;
   function renderMonitor() {
     const box = $('#monitor'); if (!box) return;
-    const st = S.midi.state;
-    if (st === 'off' || st === 'connecting' || (!STANDALONE && st === 'blocked')) { box.hidden = true; return; }
+    if (S.midi.state !== 'connected') { box.hidden = true; return; }
     box.hidden = false;
-    if (!box.querySelector('.kbd')) box.innerHTML = '<p id="monTxt"></p><p class="diag" id="monDiag"></p><div class="kbd mon">' + kbdSvg(21, 108, {}, 'Notes coming from the piano') + '</div>';
-    monText(); monDiag();
-    clearTimeout(monWatch);
-    if (st === 'connected' && !S.midi.msgs) monWatch = setTimeout(monText, 8000);
+    if (!box.querySelector('.kbd')) box.innerHTML = '<p class="diag" id="monTxt" hidden></p><div class="kbd mon">' + kbdSvg(21, 108, {}, 'Notes coming from the piano') + '</div>';
     S.midi.connectedAt = S.midi.connectedAt || performance.now();
+    monText();
   }
+  /* called when an exercise starts: if the piano has sent nothing 8 s later, say so */
+  function monArm() { clearTimeout(monWatch); if (S.midi.state === 'connected' && !S.midi.noteMsgs) monWatch = setTimeout(() => { S.midi.noNotes = !S.midi.noteMsgs; monText(); }, 8000); }
   function monText() {
     const t = $('#monTxt'); if (!t) return;
-    const st = S.midi.state, names = S.midi.names.join(', ');
-    if (st === 'connected') {
-      if (lastNotes.length) t.innerHTML = 'Hearing <b>' + esc(names) + '</b>. Last notes: <b>' + esc(lastNotes.join('  ')) + '</b>';
-      else if (S.midi.msgs) t.innerHTML = 'Connected to <b>' + esc(names) + '</b>. It is sending data but no key presses yet. Play a few keys.';
-      else if (S.midi.connectedAt && performance.now() - S.midi.connectedAt > 7000) t.innerHTML = 'Connected to <b>' + esc(names) + '</b>, but nothing has arrived from it yet. Play a key. If no key lights up below, turn the piano off and on, replug the USB cable, and tap the piano button again.';
-      else t.innerHTML = 'Connected to <b>' + esc(names) + '</b>. Play a key: it lights up below.';
-    } else if (st === 'no-device') t.textContent = 'MIDI works in this browser, but no piano was found. Plug the piano in by USB, turn it on, then tap the piano button again.';
-    else if (st === 'unsupported') t.textContent = 'This browser has no MIDI support. Use Chrome.';
-    else if (st === 'blocked') t.textContent = 'This browser refused MIDI access: ' + (S.midi.err || '') + '. Tap the piano button and allow access when asked.';
-    else t.textContent = '';
+    const show = S.midi.state === 'connected' && S.midi.noNotes && !S.midi.noteMsgs;
+    t.hidden = !show; t.textContent = show ? 'No notes received from ' + (S.midi.names[0] || 'the piano') + ' (' + (S.midi.msgs || 0) + ' messages)' : '';
   }
   let monCountT = 0;
-  function monCount() { if (!monCountT) monCountT = setTimeout(() => { monCountT = 0; monDiag(); if (!lastNotes.length) monText(); }, 150); }
-  function monDiag() {
-    const d = $('#monDiag'); if (!d) return;
-    d.textContent = 'v' + VERSION + ' · Web MIDI ' + (navigator.requestMIDIAccess ? 'available' : 'missing') + ' · inputs: ' + (S.midi.names.length ? S.midi.names.join(', ') : 'none') +
-      ' · messages received: ' + (S.midi.msgs || 0) + ' (notes: ' + (S.midi.noteMsgs || 0) + ')';
-  }
+  function monCount() { if (!monCountT) monCountT = setTimeout(() => { monCountT = 0; monText(); }, 150); }
+  function monDiag() {}
   function monitorNote(m) { lastNotes.push(PE.midiLabel(m)); if (lastNotes.length > 6) lastNotes.shift(); monText(); }
   let envLast = '', envTimer = 0;
   function writeEnv() {
@@ -865,10 +852,9 @@ td.n{white-space:nowrap}
     list.innerHTML = items.map((it, i) => {
       const rs = S.results.filter(r => r.planDate === planDate && r.itemId === it.id);
       const last = rs[0];
-      return '<li><button class="item" type="button" data-i="' + i + '"><span class="tag">' + esc(LABEL[it.engine] || it.engine) + '</span>' +
-        '<span><h3>' + esc(it.title || LABEL[it.engine] || 'Exercise') + '</h3><p>' + esc([it.minutes ? it.minutes + ' min' : '', itemMeta(it)].filter(Boolean).join(' · ')) + '</p>' +
-        (it.goal ? '<p>' + esc(it.goal) + '</p>' : '') + '</span>' +
-        '<span class="done">' + (rs.length ? esc((rs.length > 1 ? rs.length + ' runs · ' : 'Done · ') + shortResult(last)) : '') + '</span></button></li>';
+      return '<li><button class="item" type="button" data-i="' + i + '">' +
+        '<span><h3>' + esc(it.title || LABEL[it.engine] || 'Exercise') + '</h3>' + (it.minutes ? '<p>' + it.minutes + ' min</p>' : '') + '</span>' +
+        '<span class="done">' + (rs.length ? esc((rs.length > 1 ? rs.length + '× · ' : '') + shortResult(last)) : '') + '</span></button></li>';
     }).join('');
     list.onclick = e => { const b = e.target.closest('button.item'); if (b) openRun(items[+b.dataset.i], planDate); };
   }
@@ -878,15 +864,15 @@ td.n{white-space:nowrap}
     if (S.dbState === 'loading') return;
     const p = S.plan;
     if (!p) {
-      st.textContent = S.dbState === 'local' ? 'Paste today\'s plan from Claude\'s page below, or use Free practice.' : S.dbState === 'ok' ? 'No plan yet. Ask Claude in this channel for today\'s exercises, or use Free practice.' : st.textContent;
+      st.textContent = S.dbState === 'local' || S.dbState === 'ok' ? 'No plan loaded' : st.textContent;
       $('#coach').hidden = true; $('#items').innerHTML = ''; return;
     }
     const items = itemsOf(p), mins = items.reduce((a, x) => a + (+x.minutes || 0), 0);
-    st.textContent = p.date === today ? 'Today · ' + items.length + ' exercises' + (mins ? ' · about ' + mins + ' min' : '') : 'No plan for today yet, so this is the plan from ' + p.date + '.';
+    st.textContent = (p.date === today ? 'Today' : 'Plan from ' + p.date) + ' · ' + items.length + ' exercises' + (mins ? ' · ' + mins + ' min' : '');
     pick.hidden = $('#planPickL').hidden = S.plans.length < 2;
     pick.innerHTML = S.plans.slice(0, 30).map(x => '<option value="' + esc(x._id) + '"' + (x === p ? ' selected' : '') + '>' + esc(x.date + (x.title ? ' · ' + x.title : '')) + '</option>').join('');
-    $('#coach').hidden = !(p.title || p.note);
-    $('#planTitle').textContent = p.title || 'Today\'s practice'; $('#planNote').textContent = p.note || '';
+    $('#coach').hidden = !p.title;
+    $('#planTitle').textContent = p.title || ''; $('#planNote').textContent = '';
     renderItems($('#items'), items, p.date);
   }
   function renderStreak() {
@@ -898,7 +884,7 @@ td.n{white-space:nowrap}
   function renderLog() {
     const rows = S.results.slice(0, 120);
     $('#logRows').innerHTML = rows.map(r => '<tr><td class="n">' + esc(String(r.startedAt || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(r.title || r.itemId) + '<br><span class="note">' + esc(LABEL[r.engine] || r.engine) + (r.planDate === 'free' ? ' · free practice' : '') + '</span></td><td>' + esc(r.input) + '</td><td>' + esc(shortResult(r)) + '</td><td>' + esc(RATING[r.selfRating] || '') + '</td></tr>').join('');
-    $('#logNote').textContent = rows.length ? 'Showing the latest ' + rows.length + ' attempts' + (STANDALONE ? ' on this device.' : '.') : (S.db || STANDALONE ? 'Nothing logged yet.' : 'The log is not reachable here.');
+    $('#logNote').textContent = rows.length ? '' : (S.db || STANDALONE ? 'Nothing logged yet' : 'Log not reachable');
     renderBridge();
   }
 
@@ -964,33 +950,39 @@ td.n{white-space:nowrap}
   }
   function renderBridge() {
     const plan = $('#bridge'), log = $('#bridgeLog');
+    log.innerHTML = ''; log.hidden = true;
     if (STANDALONE) {
       const n = Object.keys(pendingGet()).length;
-      const h = (S.plan ? '<h3>Piano copy</h3><p class="note">Results stay on this device until you copy them back to Claude\'s page.</p>' :
-        '<h3>Get today\'s plan</h3><ol class="steps"><li>Open your practice page in Claude and tap <b>Copy today\'s plan</b>, under the exercises.</li><li>Come back here, paste it in the box below and tap <b>Load plan</b>.</li><li>Or skip this and use <b>Free practice</b> above.</li></ol>') +
-        '<div class="controls"><button class="btn go" type="button" data-act="copyRes"' + (n || Object.keys(copiedGet()).length ? '' : ' disabled') + '>Copy results for Claude' + (n ? ' (' + n + ' new)' : '') + '</button></div>' +
+      plan.innerHTML = '<div class="controls">' +
+        (S.plan ? '<button class="btn go" type="button" data-act="copyRes"' + (n || Object.keys(copiedGet()).length ? '' : ' disabled') + '>Copy results for Claude' + (n ? ' (' + n + ')' : '') + '</button>' : '') +
+        '<button class="btn' + (S.plan ? '' : ' go') + '" type="button" data-act="pastePlan">' + (S.plan ? 'Paste new plan' : 'Paste plan') + '</button></div>' +
         '<textarea id="resOut" readonly hidden aria-label="Results code"></textarea>' +
-        '<label for="planIn">Plan from Claude\'s page</label><textarea id="planIn" placeholder="Paste the plan code here"></textarea>' +
-        '<div class="controls"><button class="btn" type="button" data-act="loadPlan">Load plan</button></div>';
-      plan.innerHTML = h; plan.hidden = false; log.innerHTML = ''; log.hidden = true;
-      const items = $('#items'); if (S.plan) items.after(plan); else items.before(plan);
+        '<textarea id="planIn" hidden aria-label="Plan code" placeholder="Paste the plan here"></textarea>';
+      plan.hidden = false; $('#items').after(plan);
       return;
     }
-    const blocked = true;
-    const imp = '<label>Results from the piano copy<textarea class="resIn" placeholder="Paste the results code here"></textarea></label>' +
-      '<div class="controls"><button class="btn" type="button" data-act="importRes">Bring in results</button></div>';
-    plan.hidden = !blocked;
-    plan.innerHTML = '<h3>Play with the piano copy</h3><p>Claude\'s page isn\'t allowed to use MIDI, so the piano connects to the piano copy of this page, a file you open in your browser. Copy today\'s plan, paste it there, and bring the results back here when you finish.</p>' +
-      '<div class="controls"><button class="btn go" type="button" data-act="copyPlan"' + (S.plan ? '' : ' disabled') + '>Copy today\'s plan</button></div>' +
-      '<textarea id="planOut" readonly hidden aria-label="Plan code"></textarea>' + imp;
-    log.hidden = false; log.innerHTML = blocked ? '' : '<h3>Results from the piano copy</h3>' + imp;
-    if (blocked) log.hidden = true;
+    plan.hidden = false;
+    plan.innerHTML = '<div class="controls"><button class="btn go" type="button" data-act="copyPlan"' + (S.plan ? '' : ' disabled') + '>Copy plan</button>' +
+      '<button class="btn" type="button" data-act="pasteRes">Paste results</button></div>' +
+      '<textarea id="planOut" readonly hidden aria-label="Plan code"></textarea>' +
+      '<textarea class="resIn" hidden aria-label="Results code" placeholder="Paste the results here"></textarea>';
+  }
+  /* paste from the clipboard; where the page may not read it, show a box that loads on paste */
+  async function pasteAct(sel, act, btn) {
+    const box = btn.closest('.bridge').querySelector(sel);
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t && t.trim()) { box.value = t; return bridgeAct(act, btn); }
+    } catch (e) { /* clipboard read not allowed here */ }
+    box.hidden = false; box.focus();
   }
   async function bridgeAct(act, btn) {
+    if (act === 'pastePlan') return pasteAct('#planIn', 'loadPlan', btn);
+    if (act === 'pasteRes') return pasteAct('.resIn', 'importRes', btn);
     if (act === 'copyPlan') {
       if (!S.plan) return;
       const p = clone(S.plan); delete p._id;
-      if (await copyText(CODE.plan + enc(p), '#planOut')) toast('Plan copied. Paste it into the piano copy.');
+      if (await copyText(CODE.plan + enc(p), '#planOut')) toast('Plan copied');
     } else if (act === 'loadPlan') {
       try {
         const p = dec($('#planIn').value, CODE.plan);
@@ -998,7 +990,7 @@ td.n{white-space:nowrap}
         const all = store('pp.plans', {}); all[p.date] = p;
         Object.keys(all).sort().slice(0, -30).forEach(k => delete all[k]); keep('pp.plans', all);
         S.plans = Object.keys(all).map(k => Object.assign({ _id: k }, all[k])); choosePlan(); renderPlan(); renderBridge();
-        toast('Loaded the plan for ' + p.date + '.'); window.scrollTo(0, 0);
+        toast('Plan loaded'); window.scrollTo(0, 0);
       } catch (e) { toast(e.message || 'That code could not be read.'); }
     } else if (act === 'copyRes') {
       const pend = pendingGet(), cop = copiedGet(), cut = Date.now() - 3 * 864e5;
@@ -1008,10 +1000,10 @@ td.n{white-space:nowrap}
       if (await copyText(code, '#resOut')) {
         Object.keys(pend).forEach(k => { cop[k] = { at: Date.now(), doc: pend[k] }; });
         copiedPut(cop); pendingPut({}); keep('pp.logs', []); renderBridge();
-        toast('Copied ' + Object.keys(results).length + ' results. Paste them into Claude\'s page.');
+        toast('Results copied');
       }
     } else if (act === 'importRes') {
-      const box = btn && btn.closest('.bridge').querySelector('.resIn');
+      const box = btn && btn.closest('.bridge') && btn.closest('.bridge').querySelector('.resIn');
       try {
         if (!S.db) throw new Error('The log isn\'t reachable right now.');
         const d = dec(box ? box.value : '', CODE.res), rs = d && d.results || {};
@@ -1030,13 +1022,17 @@ td.n{white-space:nowrap}
           const lid = 'pc' + String(l.at || '').replace(/\D/g, '').slice(0, 17) + String(l.msg || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
           try { await S.db.collection('logs').doc(lid).set(JSON.parse(JSON.stringify(Object.assign({}, l, { from: 'piano copy' })))); } catch (e) { /* not essential */ }
         }
-        if (box) box.value = '';
+        if (box) { box.value = ''; box.hidden = true; }
         renderPlan(); renderStreak(); if (S.view === 'log') renderLog();
-        toast(n ? 'Brought in ' + n + (n === 1 ? ' result.' : ' results.') : 'No new results in that code.');
+        toast(n ? 'Added ' + n + (n === 1 ? ' result' : ' results') : 'No results in that code');
       } catch (e) { if (!(e && e.user)) report('error', 'results import failed', { msg: e && e.message }); toast(e.message || 'That code could not be read.'); }
     }
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && b.closest('.bridge')) bridgeAct(b.dataset.act, b); });
+  document.addEventListener('input', e => {
+    const t = e.target; if (!t.closest || !t.closest('.bridge') || !t.value.trim()) return;
+    if (t.id === 'planIn') bridgeAct('loadPlan', t); else if (t.classList.contains('resIn')) bridgeAct('importRes', t);
+  });
 
   /* ---------------- run view ---------------- */
   function stopRun() { const R = S.run; if (R && R.on && R.eng.stop) R.eng.stop(R, true, true); }
@@ -1060,6 +1056,7 @@ td.n{white-space:nowrap}
   }
   function act(name, el) {
     const R = S.run; if (!R) return;
+    if (name === 'go' && !R.on) monArm();
     try { R.eng.act(R, name, el); } catch (e) { report('error', 'action ' + name + ' failed: ' + e.message, { stack: String(e.stack || '').slice(0, 1200) }); toast('Something went wrong: ' + e.message); }
   }
   $('#controls').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) act(b.dataset.act, b); });
@@ -1108,14 +1105,14 @@ td.n{white-space:nowrap}
       return '<div class="stat ' + cls + '"><b>' + esc(f(s[k])) + '</b><span>' + esc(label) + '</span>' + tgt + '</div>';
     }).join('');
     let extra = '';
-    if (s.troubleMeasures && s.troubleMeasures.length) extra += '<p>Bars to look at again: ' + esc(s.troubleMeasures.slice(0, 8).map(x => x.m).join(', ')) + '</p>';
+    if (s.troubleMeasures && s.troubleMeasures.length) extra += '<p>Trouble bars: ' + esc(s.troubleMeasures.slice(0, 8).map(x => x.m).join(', ')) + '</p>';
     if (s.slowestMeasures && s.slowestMeasures.length) extra += '<p>Slowest bars: ' + esc(s.slowestMeasures.map(x => x.m).join(', ')) + '</p>';
-    if (s.weakNotes && s.weakNotes.length) extra += '<p>Slowest or missed notes: ' + esc(s.weakNotes.filter(w => w.miss || w.avgMs > (s.medianMs || 0)).slice(0, 5).map(w => w.name || PE.midiLabel(w.midi)).join(', ') || 'none') + '</p>';
+    if (s.weakNotes && s.weakNotes.length) extra += '<p>Weak notes: ' + esc(s.weakNotes.filter(w => w.miss || w.avgMs > (s.medianMs || 0)).slice(0, 5).map(w => w.name || PE.midiLabel(w.midi)).join(', ') || 'none') + '</p>';
     if (R.ladderMsg) extra += '<p><b>' + esc(R.ladderMsg) + '</b></p>';
     const h = doc.input === 'self' ? 'How did it go?' : (s.completed === false ? 'Stopped early' : 'Done');
     $('#summary').innerHTML = '<h3>' + esc(h) + '</h3>' + (stats ? '<div class="stats">' + stats + '</div>' : '') + extra +
       '<p class="note">How did it feel?</p><div class="rate">' + [4, 3, 2, 1].map(n => '<button class="btn" type="button" data-act="rate" data-n="' + n + '" aria-pressed="false">' + RATING[n] + '</button>').join('') + '</div>' +
-      '<label class="note" for="cmt">Notes for Claude (optional)</label><textarea id="cmt" placeholder="What was hard, what felt easy"></textarea>' +
+      '<label class="note" for="cmt">Note for Claude</label><textarea id="cmt"></textarea>' +
       '<div class="controls"><button class="btn" type="button" data-act="save">Save note</button><button class="btn go" type="button" data-act="again">Again</button><button class="btn" type="button" data-act="nextItem">Next exercise</button></div>';
     $('#summary').hidden = false;
     $('#summary').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -1130,7 +1127,7 @@ td.n{white-space:nowrap}
     } else if (a === 'again') { $('#summary').hidden = true; R.eng.act(R, 'go'); }
     else if (a === 'nextItem') {
       const list = R.planDate === 'free' ? FREE : itemsOf(S.plan), i = list.findIndex(x => x.id === R.item.id);
-      if (i >= 0 && list[i + 1]) openRun(list[i + 1], R.planDate); else { showView(R.planDate === 'free' ? 'free' : 'plan'); toast('That was the last exercise.'); }
+      if (i >= 0 && list[i + 1]) openRun(list[i + 1], R.planDate); else { showView(R.planDate === 'free' ? 'free' : 'plan'); toast('Last exercise done'); }
     }
   }
   function goBtn(R, running) { const b = document.querySelector('#controls [data-act=go]'); if (b) { b.textContent = running ? 'Stop' : 'Start'; } }
@@ -1163,7 +1160,7 @@ td.n{white-space:nowrap}
       const ev = eventsOf(R.vis, R.tempo);
       if (!ev.E.length) throw new Error('The notation has no notes to play');
       Object.assign(R, ev);
-      live(R.phrases && R.phrases.length > 1 ? '<span>Piece <b>' + (R.phraseIdx + 1) + '</b> of ' + R.phrases.length + (R.phrases[R.phraseIdx].title ? ' · ' + esc(R.phrases[R.phraseIdx].title) : '') + '</span>' : '');
+      live(R.phrases && R.phrases.length > 1 ? '<span><b>' + (R.phraseIdx + 1) + '</b>/' + R.phrases.length + (R.phrases[R.phraseIdx].title ? ' · ' + esc(R.phrases[R.phraseIdx].title) : '') + '</span>' : '');
     },
     controls(R) {
       const wait = midiReady();
@@ -1197,7 +1194,7 @@ td.n{white-space:nowrap}
       const ac = audio(), prev = +R.params.previewSec || 0;
       if (prev > 0) {
         R.phase = 'preview'; const t0 = performance.now();
-        const tick = () => { if (!R.on || R.phase !== 'preview') return; const left = prev - (performance.now() - t0) / 1000; setProg(1 - left / prev); live('<span>Read the music now. The metronome starts in <b>' + Math.ceil(Math.max(0, left)) + ' s</b></span>'); if (left <= 0) { setProg(null); this.beginTempo(R, ac); } else R.raf = requestAnimationFrame(tick); };
+        const tick = () => { if (!R.on || R.phase !== 'preview') return; const left = prev - (performance.now() - t0) / 1000; setProg(1 - left / prev); live('<span>Starts in <b>' + Math.ceil(Math.max(0, left)) + ' s</b></span>'); if (left <= 0) { setProg(null); this.beginTempo(R, ac); } else R.raf = requestAnimationFrame(tick); };
         tick();
       } else this.beginTempo(R, ac);
     },
@@ -1211,10 +1208,10 @@ td.n{white-space:nowrap}
       const loop = () => {
         if (!R.on) return;
         const rel = performance.now() - R.t0;
-        if (rel < 0) live('<span>Get ready, counting in: <b>' + (count - Math.floor(-rel / R.beatMs)) + '</b></span>');
+        if (rel < 0) live('<span><b>' + (count - Math.floor(-rel / R.beatMs)) + '</b></span>');
         else {
           let i = R.cur; while (i + 1 < R.E.length && R.E[i + 1].t <= rel) i++;
-          if (i !== R.cur) { if (R.cur >= 0) setCls(R.E[R.cur].els, 'now', false); R.cur = i; setCls(R.E[i].els, 'now', true); scrollToEl(R.E[i].els[0]); live('<span>Play along with the click. Bar <b>' + R.E[i].m + '</b></span>'); }
+          if (i !== R.cur) { if (R.cur >= 0) setCls(R.E[R.cur].els, 'now', false); R.cur = i; setCls(R.E[i].els, 'now', true); scrollToEl(R.E[i].els[0]); live('<span>Bar <b>' + R.E[i].m + '</b></span>'); }
           setProg(rel / R.end);
           if (rel > R.end) return this.stop(R, false);
         }
@@ -1223,7 +1220,7 @@ td.n{white-space:nowrap}
       loop();
     },
     startWait(R) {
-      R.phase = 'wait'; R.wi = 0; R.wlog = []; this.showWait(R); live('<span>Play the highlighted note or chord. The music waits until you play it right, then moves on.</span>');
+      R.phase = 'wait'; R.wi = 0; R.wlog = []; this.showWait(R); live('');
     },
     showWait(R) {
       const e = R.E[R.wi]; R.wHits = new Set(); R.wWrong = 0; R.wShown = performance.now();
@@ -1284,7 +1281,7 @@ td.n{white-space:nowrap}
       const L = R.params.ladder; if (!L || !g.completed) return;
       if (g.pitchAccuracy >= (L.passAccuracy || 0.95) && g.onTimePct >= (L.passOnTime || 0.7) && R.tempo < (L.max || 240)) {
         R.tempo = Math.min(L.max || 240, R.tempo + (L.step || 4)); Object.assign(R, eventsOf(R.vis, R.tempo));
-        $('#tempoV').textContent = '♩ = ' + R.tempo; R.ladderMsg = 'That was clean, so the tempo is now ' + R.tempo + ' beats per minute. Press Again to play it at the new speed.';
+        $('#tempoV').textContent = '♩ = ' + R.tempo; R.ladderMsg = 'Next: ♩ = ' + R.tempo;
       }
     }
   };
@@ -1296,8 +1293,8 @@ td.n{white-space:nowrap}
 
   /* ---------------- engine: flash cards ---------------- */
   const flashHow = () => midiReady()
-    ? 'Press Start. A note appears on the staff: play that key on the piano, in the same octave. A wrong key shows what you played, and the note stays until you get it right.'
-    : 'Press Start. A note appears on the staff: tap that key on the keyboard below (any octave counts), or press A to K on a computer keyboard.';
+    ? ''
+    : 'Tap the key below, or press A to K';
   const Flash = {
     setup(R) {
       const p = R.params;
@@ -1309,7 +1306,7 @@ td.n{white-space:nowrap}
         '<p class="note" id="tapNote">' + flashHow() + '</p>';
       renderScore(R, PE.flashAbc(sample, p), { flash: true });
       setCls([...document.querySelectorAll('#score path')], 'now', false);
-      live('<span>' + R.count + ' notes to read. Each one is timed from when it appears.</span>');
+      live('<span>' + R.count + ' notes</span>');
       $('#controls').innerHTML = '<button class="btn go" type="button" data-act="go">Start</button>';
     },
     midiChanged(R) { const k = $('#tapKbd'); if (k) k.hidden = midiReady(); const n = $('#tapNote'); if (n) n.textContent = flashHow(); },
@@ -1325,7 +1322,7 @@ td.n{white-space:nowrap}
       renderScore(R, PE.flashAbc(notes, p), { flash: true });
       R.card = { notes, target: notes.map(n => n.midi), pcs: notes.map(n => ((n.midi % 12) + 12) % 12), shown: performance.now(), got: new Set(), wrong: null, done: false };
       $('#fb').textContent = '';
-      live('<span>Note <b>' + (R.cards.length + 1) + '</b> of ' + R.count + '</span>');
+      live('<span><b>' + (R.cards.length + 1) + '</b>/' + R.count + '</span>');
       setProg(R.cards.length / R.count);
       clearTimeout(R.limitT);
       if (p.timeLimitMs) R.limitT = setTimeout(() => { if (R.on && !R.card.done) { $('#fb').textContent = 'It was ' + R.card.notes.map(PE.noteLabel).join(' '); this.done(R, false, p.timeLimitMs, 900); } }, p.timeLimitMs);
@@ -1389,7 +1386,7 @@ td.n{white-space:nowrap}
       $('#controls').innerHTML = '<button class="btn go" type="button" data-act="go">Start</button>' +
         '<div class="step" role="group" aria-label="Tempo"><button type="button" data-act="slower" aria-label="Slower">−</button><span id="tempoV">♩ = ' + R.tempo + '</span><button type="button" data-act="faster" aria-label="Faster">+</button></div>' +
         ['drums', 'bass', 'comp'].map(k => '<button class="btn" type="button" data-act="part-' + k + '" aria-pressed="' + R.parts[k] + '">' + { drums: 'Drums', bass: 'Bass', comp: 'Chords' }[k] + (R.parts[k] ? ' on' : ' off') + '</button>').join('');
-      live('<span>The band plays ' + R.bars.length + ' bars, ' + R.choruses + ' times through. Press Start and improvise over it.</span>');
+      live('');
     },
     chordAt(R, gb) { const bar = R.bars[Math.floor(gb / 4) % R.bars.length], beat = ((gb % 4) + 4) % 4; return bar[Math.min(bar.length - 1, Math.floor(beat / (4 / bar.length)))]; },
     showChord(R, gb, barIdx) {
@@ -1401,7 +1398,7 @@ td.n{white-space:nowrap}
         else if (ct.includes(pc)) marks[m] = { c: 'ct', t: i >= 0 ? sc.degs[i] : '' };
         else if (i >= 0) marks[m] = { c: 'sc', t: sc.degs[i] };
       }
-      $('#gChord').textContent = ch.symbol; $('#gScale').textContent = sc.label + ' · chord tones in deeper red';
+      $('#gChord').textContent = ch.symbol; $('#gScale').textContent = sc.label;
       const kk = ch.symbol + sc.label;
       if (R.kbKey !== kk) { R.kbKey = kk; $('#gKbd').innerHTML = kbdSvg(R.lo, R.hi, marks, sc.label); }
       document.querySelectorAll('#gChart [data-b]').forEach(el => { const on = +el.dataset.b === barIdx; el.style.background = on ? 'var(--red)' : ''; el.style.color = on ? '#fff' : ''; });
@@ -1425,11 +1422,11 @@ td.n{white-space:nowrap}
         const rel = performance.now() - R.t0, gb = Math.floor(rel / R.beatMs);
         if (gb !== R.gbShown) {
           R.gbShown = gb;
-          if (gb < 0) live('<span>Get ready, counting in: <b>' + (-gb) + '</b></span>');
+          if (gb < 0) live('<span><b>' + (-gb) + '</b></span>');
           else if (gb < R.total) {
             const bar = Math.floor(gb / 4); this.showChord(R, gb, bar % R.bars.length);
             document.querySelectorAll('#gBeats i').forEach((el, i) => el.classList.toggle('x', i === gb % 4));
-            live('<span>Time through: <b>' + (Math.floor(bar / R.bars.length) + 1) + '</b> of ' + R.choruses + '</span>');
+            live('<span><b>' + (Math.floor(bar / R.bars.length) + 1) + '</b>/' + R.choruses + '</span>');
             setProg(gb / R.total);
           }
         }
@@ -1486,15 +1483,15 @@ td.n{white-space:nowrap}
 
   /* ---------------- free practice ---------------- */
   const FREE = [
-    { id: 'treble', engine: 'flash', title: 'Treble clef notes', minutes: 3, params: { clef: 'treble', low: 'C4', high: 'C6', key: 'C', count: 30 } },
-    { id: 'bass', engine: 'flash', title: 'Bass clef notes', minutes: 3, params: { clef: 'bass', low: 'E2', high: 'C4', key: 'C', count: 30 } },
-    { id: 'grand-bb', engine: 'flash', title: 'Grand staff in B♭', minutes: 4, params: { clef: 'grand', low: 'F2', high: 'F5', key: 'Bb', accidentals: 0.1, count: 30 } },
-    { id: 'intervals', engine: 'flash', title: 'Treble intervals', minutes: 4, params: { clef: 'treble', low: 'C4', high: 'A5', key: 'C', chord: 2, intervals: [3, 4, 5, 6], count: 25 } },
-    { id: 'phrase-g', engine: 'phrase', title: 'Reading phrase in G', minutes: 4, instructions: 'Press Start. You get time to read the music, then the metronome counts you in. Play along with the click and don\'t stop for wrong notes.',
+    { id: 'treble', instructions: 'Play each note shown, same octave.', engine: 'flash', title: 'Treble clef notes', minutes: 3, params: { clef: 'treble', low: 'C4', high: 'C6', key: 'C', count: 30 } },
+    { id: 'bass', instructions: 'Play each note shown, same octave.', engine: 'flash', title: 'Bass clef notes', minutes: 3, params: { clef: 'bass', low: 'E2', high: 'C4', key: 'C', count: 30 } },
+    { id: 'grand-bb', instructions: 'Play each note shown. Key of B♭: every B and E is flat.', engine: 'flash', title: 'Grand staff in B♭', minutes: 4, params: { clef: 'grand', low: 'F2', high: 'F5', key: 'Bb', accidentals: 0.1, count: 30 } },
+    { id: 'intervals', instructions: 'Play both notes of each pair together.', engine: 'flash', title: 'Treble intervals', minutes: 4, params: { clef: 'treble', low: 'C4', high: 'A5', key: 'C', chord: 2, intervals: [3, 4, 5, 6], count: 25 } },
+    { id: 'phrase-g', instructions: 'Read it, then play along with the click.', engine: 'phrase', title: 'Reading phrase in G', minutes: 4,
       params: { tempo: 66, phrases: [{ abc: 'X:1\nM:3/4\nL:1/8\n%%staves {RH LH}\nV:RH clef=treble\nV:LH clef=bass\nK:G\n[V:RH] B2 AG AB | c2 B2 A2 | G2 AB cd | e4 d2 | c2 BA Bc | d2 c2 B2 | A2 GF GA | G6 |]\n[V:LH] G,6 | A,6 | B,6 | C4 B,2 | A,6 | F,6 | D,6 | G,,6 |]' }] } },
-    { id: 'blues-c', engine: 'scale', title: 'C minor blues scale', minutes: 4, params: { root: 'C', scale: 'minor_blues', octaves: 2, tempo: 80, hands: 'RH' } },
-    { id: 'mixo-f', engine: 'scale', title: 'F mixolydian in thirds', minutes: 4, params: { root: 'F', scale: 'mixolydian', pattern: 'thirds', tempo: 72, hands: 'RH' } },
-    { id: 'jam-f', engine: 'groove', title: 'F blues jam', minutes: 5, instructions: 'Press Start and a band plays a blues in F. Improvise on the piano using only the lit keys (the F minor blues scale). Play a short idea, then rest for a moment before the next one.', params: { key: 'F', progression: 'blues12', tempo: 100, feel: 'swing', scaleMode: 'blues', choruses: 4 } }
+    { id: 'blues-c', instructions: 'C E♭ F G♭ G B♭ C, up and down 2 octaves.', engine: 'scale', title: 'C minor blues scale', minutes: 4, params: { root: 'C', scale: 'minor_blues', octaves: 2, tempo: 80, hands: 'RH' } },
+    { id: 'mixo-f', instructions: 'F mixolydian in thirds, up and down.', engine: 'scale', title: 'F mixolydian in thirds', minutes: 4, params: { root: 'F', scale: 'mixolydian', pattern: 'thirds', tempo: 72, hands: 'RH' } },
+    { id: 'jam-f', instructions: 'Improvise with the lit keys. 2 bars on, 2 bars off.', engine: 'groove', title: 'F blues jam', minutes: 5, params: { key: 'F', progression: 'blues12', tempo: 100, feel: 'swing', scaleMode: 'blues', choruses: 4 } }
   ];
   renderItems($('#freeItems'), FREE, 'free');
 
@@ -1509,19 +1506,19 @@ td.n{white-space:nowrap}
   async function init() {
     renderPlan();
     try { if (localStorage.getItem('pp.midi') === '1') connectMidi(true); } catch (e) { /* storage off */ }
-    const slow = setTimeout(() => { if (S.dbState === 'loading') $('#planState').textContent = 'Still waiting for your saved plans…'; }, 10000);
+    const slow = setTimeout(() => { if (S.dbState === 'loading') $('#planState').textContent = 'Still loading…'; }, 10000);
     if (STANDALONE) {
       clearTimeout(slow); S.dbState = 'local'; document.title = 'Piano practice (piano copy)';
       const all = store('pp.plans', {}); S.plans = Object.keys(all).map(k => Object.assign({ _id: k }, all[k]));
       S.results = store('pp.history', []); choosePlan(); renderPlan(); renderStreak(); renderBridge(); writeEnv();
-      if (!S.plan) $('#planState').textContent = 'Paste today\'s plan from Claude\'s page below, or use Free practice.';
+      if (!S.plan) $('#planState').textContent = 'No plan loaded';
       return;
     }
     let db = null;
     try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { report('error', 'db unavailable', { err: String(e) }); }
     if (!db) {
       clearTimeout(slow); S.dbState = 'none';
-      $('#planState').textContent = 'Your saved plans are not reachable here. Free practice still works, and results wait on this device.';
+      $('#planState').textContent = 'Plans not reachable. Results stay on this device.';
       return;
     }
     S.db = db; flushLogs(); writeEnv();
@@ -1529,7 +1526,7 @@ td.n{white-space:nowrap}
     try {
       const ps = await db.collection('plans').orderBy('date', 'desc').limit(30).get();
       S.plans = ps.docs.map(d => Object.assign({ _id: d.id }, d.data())); S.dbState = 'ok';
-    } catch (e) { S.dbState = 'error'; $('#planState').textContent = 'Plans could not be loaded just now.'; report('error', 'plans load failed', { code: e && e.code, msg: e && e.message }); }
+    } catch (e) { S.dbState = 'error'; $('#planState').textContent = 'Plans failed to load'; report('error', 'plans load failed', { code: e && e.code, msg: e && e.message }); }
     clearTimeout(slow);
     choosePlan(); renderPlan();
     try {
