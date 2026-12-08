@@ -613,7 +613,7 @@ td.n{white-space:nowrap}
 /* Piano practice page: plan loading, runners for each engine, MIDI, audio, logging. */
 {
   'use strict';
-  const PE = window.PE, VERSION = '1.6.0';
+  const PE = window.PE, VERSION = '1.6.1';
   const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -690,23 +690,36 @@ td.n{white-space:nowrap}
 
   /* ---------------- MIDI ---------------- */
   const midiReady = () => S.midi.state === 'connected';
-  async function connectMidi(auto) {
-    if (!navigator.requestMIDIAccess) { S.midi.err = 'navigator.requestMIDIAccess missing'; setMidi('unsupported'); return; }
+  let midiReq = null, midiTry = 0, midiTimer = 0;
+  function connectMidi(auto) {
+    if (!navigator.requestMIDIAccess) { S.midi.err = 'navigator.requestMIDIAccess missing'; setMidi('unsupported'); return Promise.resolve(); }
+    if (S.midiAccess) { bindMidi(); return Promise.resolve(); }
+    if (midiReq) return midiReq;
+    clearTimeout(midiTimer);
     setMidi('connecting');
-    try {
-      const acc = await navigator.requestMIDIAccess({ sysex: false });
-      S.midiAccess = acc; bindMidi(); acc.onstatechange = bindMidi;
+    midiReq = navigator.requestMIDIAccess({ sysex: false }).then(acc => {
+      S.midiAccess = acc; midiTry = 0; bindMidi(); acc.onstatechange = bindMidi;
       try { localStorage.setItem('pp.midi', '1'); } catch (e) { /* storage off */ }
-    } catch (e) {
+    }, e => {
       S.midi.err = (e && e.name || 'Error') + ': ' + (e && e.message || '');
-      setMidi('blocked');
       if (!STANDALONE) {
+        setMidi('blocked');
         try { localStorage.setItem('pp.midiBlocked', '1'); } catch (x) { /* storage off */ }
         renderBridge();
         if (!auto) { toast('MIDI is blocked here. Use the piano copy.'); if (S.view === 'plan') $('#bridge').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-      } else if (!auto) toast('This browser refused MIDI access: ' + S.midi.err);
-    }
+        return;
+      }
+      report('warn', 'MIDI access failed (try ' + (midiTry + 1) + ')', { err: S.midi.err });
+      setMidi('retry');
+      if (midiTry < 5) { const ms = 600 * Math.pow(2, midiTry++); midiTimer = setTimeout(() => connectMidi(true), ms); }
+      else if (!auto) toast('Piano not ready. Tap the piano button to retry.');
+    }).finally(() => { midiReq = null; });
+    return midiReq;
   }
+  // a tap anywhere or coming back to the tab retries a failed connection
+  const midiNudge = () => { if (STANDALONE && !S.midiAccess && ['retry', 'off'].includes(S.midi.state)) { midiTry = 0; connectMidi(true); } };
+  addEventListener('pointerdown', midiNudge, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) midiNudge(); });
   function bindMidi() {
     const names = [];
     S.midiAccess.inputs.forEach(inp => {
@@ -731,7 +744,7 @@ td.n{white-space:nowrap}
     S.midi.state = state;
     const b = $('#midiBtn'), txt = {
       off: 'Connect piano', connecting: 'Connecting…', connected: S.midi.names[0] || 'Piano',
-      'no-device': 'No piano found', unsupported: 'No MIDI in this browser', blocked: 'MIDI blocked here'
+      'no-device': 'No piano found', retry: 'Tap to connect piano', unsupported: 'No MIDI in this browser', blocked: 'MIDI blocked here'
     }[state];
     b.querySelector('span').textContent = txt;
     b.classList.toggle('on', state === 'connected'); b.classList.toggle('bad', ['unsupported', 'blocked'].includes(state));
@@ -861,7 +874,7 @@ td.n{white-space:nowrap}
     window.scrollTo(0, 0);
   }
   document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) showView(b.dataset.v); });
-  $('#midiBtn').addEventListener('click', () => connectMidi(false));
+  $('#midiBtn').addEventListener('click', () => { midiTry = 0; connectMidi(false); });
   $('#backBtn').addEventListener('click', () => showView(S.run && S.run.planDate === 'free' ? 'free' : 'plan'));
   $('#planPick').addEventListener('change', e => { S.plan = S.plans.find(p => p._id === e.target.value) || S.plan; renderPlan(); });
 
