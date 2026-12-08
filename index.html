@@ -619,7 +619,7 @@ td.n{white-space:nowrap}
 /* Piano practice page: plan loading, runners for each engine, MIDI, audio, logging. */
 {
   'use strict';
-  const PE = window.PE, VERSION = '1.7.0';
+  const PE = window.PE, VERSION = '1.7.1';
   const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -892,7 +892,7 @@ td.n{white-space:nowrap}
     if (r.engine === 'groove') return r.input === 'midi' ? pct(s.insidePct) + ' inside · ' + (s.notesPerBar || 0) + ' notes/bar' : (s.barsPlayed || 0) + ' bars · ♩ = ' + r.tempo;
     return '';
   }
-  const RATING = ['', 'Fell apart', 'Shaky', 'Mostly clean', 'Clean'];
+  const RATING = ['', 'Too hard', 'Hard', 'OK', 'Easy'];
 
   function choosePlan() {
     const today = localDate(), ps = S.plans.filter(p => p && p.date);
@@ -1294,7 +1294,7 @@ td.n{white-space:nowrap}
       loop();
     },
     startWait(R) {
-      R.phase = 'wait'; R.wi = 0; R.wlog = []; this.showWait(R); live('');
+      R.phase = 'wait'; R.wi = 0; R.wlog = []; R.E.forEach(e => { e.done = false; }); this.showWait(R); live('');
     },
     showWait(R) {
       const e = R.E[R.wi]; R.wHits = new Set(); R.wWrong = 0; R.wShown = performance.now();
@@ -1313,10 +1313,10 @@ td.n{white-space:nowrap}
           R.wHits.add(m);
           if (e.pitches.every(x => R.wHits.has(x))) {
             R.wlog.push({ i: R.wi, m: e.m, pitches: e.pitches, shownAt: R.wShown, doneAt: t, wrong: R.wWrong });
-            setCls(e.els, 'now', false); setCls(e.els, R.wWrong ? 'bad' : 'ok', true);
+            e.done = true; setCls(e.els, 'now', false); setCls(e.els, 'bad', false); setCls(e.els, 'ok', true);
             R.wi++; if (R.wi >= R.E.length) return this.stop(R, false); this.showWait(R);
           }
-        } else { R.wWrong++; setCls(e.els, 'bad', true); setTimeout(() => setCls(e.els, 'bad', false), 250); }
+        } else { R.wWrong++; setCls(e.els, 'bad', true); setTimeout(() => { if (!e.done) setCls(e.els, 'bad', false); }, 250); }
         return;
       }
       if (R.phase !== 'play') return;
@@ -1406,21 +1406,21 @@ td.n{white-space:nowrap}
       const exact = src === 'midi', key = exact ? m : m % 12, ok = exact ? c.target.includes(m) : c.pcs.includes(m % 12);
       if (ok) {
         c.got.add(key);
-        if (c.got.size >= (exact ? c.target.length : new Set(c.pcs).size)) this.done(R, !c.wrong, Math.max(0, t - c.shown), 380);
+        if (c.got.size >= (exact ? c.target.length : new Set(c.pcs).size)) this.done(R, !c.wrong, Math.max(0, t - c.shown), 380, true);
       } else {
         if (!c.wrong) c.wrong = [m];
         $('#fb').textContent = '✗ ' + (exact ? PE.midiLabel(m, R.flats) : PE.midiLabel(m, R.flats).replace(/-?\d+$/, ''));
         setCls([...document.querySelectorAll('#score path')], 'bad', true);
-        setTimeout(() => setCls([...document.querySelectorAll('#score path')], 'bad', false), 250);
+        setTimeout(() => { if (R.card === c && !c.done) setCls([...document.querySelectorAll('#score path')], 'bad', false); }, 250);
         c.got.clear();
         if (!R.retry) this.done(R, false, Math.max(0, t - c.shown), 900);
       }
     },
-    done(R, ok, ms, pause) {
+    done(R, ok, ms, pause, hit) {
       const c = R.card; c.done = true; clearTimeout(R.limitT);
       R.cards.push({ target: c.target, names: c.notes.map(PE.noteLabel), ok, ms: Math.round(ms), wrong: c.wrong });
       if (R.weights) c.target.forEach(m => { const w = R.weights[m] || 1; R.weights[m] = !ok ? Math.min(8, w * 3) : ms > 2500 ? Math.min(8, w * 1.5) : Math.max(1, w * 0.7); });
-      if (ok) { $('#fb').textContent = '✓ ' + (ms / 1000).toFixed(1) + ' s'; setCls([...document.querySelectorAll('#score path')], 'ok', true); }
+      if (ok || hit) { const ps = [...document.querySelectorAll('#score path')]; $('#fb').textContent = '✓ ' + (ms / 1000).toFixed(1) + ' s'; setCls(ps, 'bad', false); setCls(ps, 'ok', true); }
       setTimeout(() => { if (!R.on) return; if (R.cards.length >= R.count) this.stop(R, false); else this.next(R); }, pause);
     },
     stop(R, early, silent) {
