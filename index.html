@@ -572,7 +572,7 @@ td.n{white-space:nowrap}
 /* Piano practice page: plan loading, runners for each engine, MIDI, audio, logging. */
 {
   'use strict';
-  const PE = window.PE, VERSION = '1.3.0';
+  const PE = window.PE, VERSION = '1.4.0';
   const STANDALONE = !(window.claude && typeof window.claude.use === 'function');
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1094,10 +1094,10 @@ td.n{white-space:nowrap}
     if (R.planDate !== 'free') renderPlan();
   }
   const STATS = {
-    flash: [['accuracy', 'First try right', pct], ['medianMs', 'Median per card', secs], ['cardsPerMin', 'Cards per minute', x => x], ['cards', 'Cards', x => x]],
-    tempo: [['pitchAccuracy', 'Right notes', pct], ['onTimePct', 'On the beat', pct], ['localTimingAbsMeanMs', 'Unevenness', x => x == null ? '–' : '±' + Math.round(x) + ' ms'], ['hesitations', 'Hesitations', x => x], ['wrongOrExtraNotes', 'Wrong or extra notes', x => x]],
-    wait: [['notesPerMin', 'Notes per minute', x => x], ['medianLatencyMs', 'Median wait', secs], ['wrongNotes', 'Wrong notes', x => x], ['cleanEventsPct', 'Clean on first try', pct]],
-    groove: [['insidePct', 'Notes inside the scale', pct], ['chordTonesOnStrongBeatsPct', 'Chord tones on 1 and 3', pct], ['notesPerBar', 'Notes per bar', x => x], ['restBars', 'Bars of space', x => x]],
+    flash: [['accuracy', 'Right on the first try', pct], ['medianMs', 'Typical time per note', secs], ['cardsPerMin', 'Notes per minute', x => x], ['cards', 'Notes read', x => x]],
+    tempo: [['pitchAccuracy', 'Right notes', pct], ['onTimePct', 'Notes on the beat', pct], ['localTimingAbsMeanMs', 'Average distance from the beat', x => x == null ? '–' : Math.round(x) + ' ms'], ['hesitations', 'Pauses', x => x], ['wrongOrExtraNotes', 'Wrong or extra notes', x => x]],
+    wait: [['notesPerMin', 'Notes per minute', x => x], ['medianLatencyMs', 'Typical time to find a note', secs], ['wrongNotes', 'Wrong notes', x => x], ['cleanEventsPct', 'Right on the first try', pct]],
+    groove: [['insidePct', 'Notes from the scale', pct], ['chordTonesOnStrongBeatsPct', 'Chord notes on beats 1 and 3', pct], ['notesPerBar', 'Notes per bar', x => x], ['restBars', 'Bars you rested', x => x]],
     self: [['completed', 'Finished', x => x ? 'Yes' : 'Stopped early'], ['barsPlayed', 'Bars played', x => x == null ? '–' : x]]
   };
   function showSummary(R, doc, met) {
@@ -1163,7 +1163,7 @@ td.n{white-space:nowrap}
       const ev = eventsOf(R.vis, R.tempo);
       if (!ev.E.length) throw new Error('The notation has no notes to play');
       Object.assign(R, ev);
-      live(R.phrases && R.phrases.length > 1 ? '<span>Phrase <b>' + (R.phraseIdx + 1) + '</b> of ' + R.phrases.length + (R.phrases[R.phraseIdx].title ? ' · ' + esc(R.phrases[R.phraseIdx].title) : '') + '</span>' : '');
+      live(R.phrases && R.phrases.length > 1 ? '<span>Piece <b>' + (R.phraseIdx + 1) + '</b> of ' + R.phrases.length + (R.phrases[R.phraseIdx].title ? ' · ' + esc(R.phrases[R.phraseIdx].title) : '') + '</span>' : '');
     },
     controls(R) {
       const wait = midiReady();
@@ -1172,7 +1172,7 @@ td.n{white-space:nowrap}
         '<div class="step" role="group" aria-label="Tempo"><button type="button" data-act="slower" aria-label="Slower">−</button><span id="tempoV">♩ = ' + R.tempo + '</span><button type="button" data-act="faster" aria-label="Faster">+</button></div>' +
         '<div class="seg" role="group" aria-label="Mode"><button type="button" data-act="mode-tempo" aria-pressed="' + (R.mode === 'tempo') + '">With metronome</button><button type="button" data-act="mode-wait" aria-pressed="' + (R.mode === 'wait') + '"' + (wait ? '' : ' disabled title="Needs the piano connected by USB"') + '>Wait for me</button></div>' +
         '<button class="btn" type="button" data-act="metro" aria-pressed="' + R.metronome + '">' + (R.metronome ? 'Click on' : 'Click off') + '</button>' +
-        (multi ? '<button class="btn" type="button" data-act="prev">Previous phrase</button><button class="btn" type="button" data-act="next">Next phrase</button>' : '');
+        (multi ? '<button class="btn" type="button" data-act="prev">Previous piece</button><button class="btn" type="button" data-act="next">Next piece</button>' : '');
       if (R.mode === 'wait' && !wait) R.mode = 'tempo';
     },
     midiChanged(R) { this.controls(R); },
@@ -1197,7 +1197,7 @@ td.n{white-space:nowrap}
       const ac = audio(), prev = +R.params.previewSec || 0;
       if (prev > 0) {
         R.phase = 'preview'; const t0 = performance.now();
-        const tick = () => { if (!R.on || R.phase !== 'preview') return; const left = prev - (performance.now() - t0) / 1000; setProg(1 - left / prev); live('<span>Read ahead: <b>' + Math.ceil(Math.max(0, left)) + ' s</b></span>'); if (left <= 0) { setProg(null); this.beginTempo(R, ac); } else R.raf = requestAnimationFrame(tick); };
+        const tick = () => { if (!R.on || R.phase !== 'preview') return; const left = prev - (performance.now() - t0) / 1000; setProg(1 - left / prev); live('<span>Read the music now. The metronome starts in <b>' + Math.ceil(Math.max(0, left)) + ' s</b></span>'); if (left <= 0) { setProg(null); this.beginTempo(R, ac); } else R.raf = requestAnimationFrame(tick); };
         tick();
       } else this.beginTempo(R, ac);
     },
@@ -1211,10 +1211,10 @@ td.n{white-space:nowrap}
       const loop = () => {
         if (!R.on) return;
         const rel = performance.now() - R.t0;
-        if (rel < 0) live('<span>Count-in <b>' + (count - Math.floor(-rel / R.beatMs)) + '</b></span>');
+        if (rel < 0) live('<span>Get ready, counting in: <b>' + (count - Math.floor(-rel / R.beatMs)) + '</b></span>');
         else {
           let i = R.cur; while (i + 1 < R.E.length && R.E[i + 1].t <= rel) i++;
-          if (i !== R.cur) { if (R.cur >= 0) setCls(R.E[R.cur].els, 'now', false); R.cur = i; setCls(R.E[i].els, 'now', true); scrollToEl(R.E[i].els[0]); live('<span>Bar <b>' + R.E[i].m + '</b></span>'); }
+          if (i !== R.cur) { if (R.cur >= 0) setCls(R.E[R.cur].els, 'now', false); R.cur = i; setCls(R.E[i].els, 'now', true); scrollToEl(R.E[i].els[0]); live('<span>Play along with the click. Bar <b>' + R.E[i].m + '</b></span>'); }
           setProg(rel / R.end);
           if (rel > R.end) return this.stop(R, false);
         }
@@ -1223,7 +1223,7 @@ td.n{white-space:nowrap}
       loop();
     },
     startWait(R) {
-      R.phase = 'wait'; R.wi = 0; R.wlog = []; this.showWait(R); live('<span>Play each note or chord when you\'ve read it. The cursor waits.</span>');
+      R.phase = 'wait'; R.wi = 0; R.wlog = []; this.showWait(R); live('<span>Play the highlighted note or chord. The music waits until you play it right, then moves on.</span>');
     },
     showWait(R) {
       const e = R.E[R.wi]; R.wHits = new Set(); R.wWrong = 0; R.wShown = performance.now();
@@ -1284,7 +1284,7 @@ td.n{white-space:nowrap}
       const L = R.params.ladder; if (!L || !g.completed) return;
       if (g.pitchAccuracy >= (L.passAccuracy || 0.95) && g.onTimePct >= (L.passOnTime || 0.7) && R.tempo < (L.max || 240)) {
         R.tempo = Math.min(L.max || 240, R.tempo + (L.step || 4)); Object.assign(R, eventsOf(R.vis, R.tempo));
-        $('#tempoV').textContent = '♩ = ' + R.tempo; R.ladderMsg = 'Clean run, so the next one is at ♩ = ' + R.tempo + '.';
+        $('#tempoV').textContent = '♩ = ' + R.tempo; R.ladderMsg = 'That was clean, so the tempo is now ' + R.tempo + ' beats per minute. Press Again to play it at the new speed.';
       }
     }
   };
@@ -1295,6 +1295,9 @@ td.n{white-space:nowrap}
   }
 
   /* ---------------- engine: flash cards ---------------- */
+  const flashHow = () => midiReady()
+    ? 'Press Start. A note appears on the staff: play that key on the piano, in the same octave. A wrong key shows what you played, and the note stays until you get it right.'
+    : 'Press Start. A note appears on the staff: tap that key on the keyboard below (any octave counts), or press A to K on a computer keyboard.';
   const Flash = {
     setup(R) {
       const p = R.params;
@@ -1303,13 +1306,13 @@ td.n{white-space:nowrap}
       const sample = PE.flashCard(p, R.pool, PE.rng(1), '');
       $('#stage').innerHTML = '<div class="live" id="live"></div><div class="paper flash" id="paper"><div id="score"></div><span class="flashfb" id="fb"></span></div>' +
         '<div class="kbd tap" id="tapKbd"' + (midiReady() ? ' hidden' : '') + '>' + kbdSvg(60, 71, {}, 'Tap the key you read') + '</div>' +
-        '<p class="note" id="tapNote">' + (midiReady() ? 'Play each note on the piano.' : 'Without the piano connected, tap the key you read (any octave counts), or use the A to K keys on a computer keyboard.') + '</p>';
+        '<p class="note" id="tapNote">' + flashHow() + '</p>';
       renderScore(R, PE.flashAbc(sample, p), { flash: true });
       setCls([...document.querySelectorAll('#score path')], 'now', false);
-      live('<span>' + R.count + ' cards. The clock starts with the first one.</span>');
+      live('<span>' + R.count + ' notes to read. Each one is timed from when it appears.</span>');
       $('#controls').innerHTML = '<button class="btn go" type="button" data-act="go">Start</button>';
     },
-    midiChanged(R) { const k = $('#tapKbd'); if (k) k.hidden = midiReady(); const n = $('#tapNote'); if (n) n.textContent = midiReady() ? 'Play each note on the piano.' : 'Tap the key you read (any octave counts).'; },
+    midiChanged(R) { const k = $('#tapKbd'); if (k) k.hidden = midiReady(); const n = $('#tapNote'); if (n) n.textContent = flashHow(); },
     act(R, a) { if (a === 'go') return R.on ? this.stop(R, true) : this.start(R); },
     start(R) {
       $('#summary').hidden = true;
@@ -1322,7 +1325,7 @@ td.n{white-space:nowrap}
       renderScore(R, PE.flashAbc(notes, p), { flash: true });
       R.card = { notes, target: notes.map(n => n.midi), pcs: notes.map(n => ((n.midi % 12) + 12) % 12), shown: performance.now(), got: new Set(), wrong: null, done: false };
       $('#fb').textContent = '';
-      live('<span>Card <b>' + (R.cards.length + 1) + '</b> of ' + R.count + '</span>');
+      live('<span>Note <b>' + (R.cards.length + 1) + '</b> of ' + R.count + '</span>');
       setProg(R.cards.length / R.count);
       clearTimeout(R.limitT);
       if (p.timeLimitMs) R.limitT = setTimeout(() => { if (R.on && !R.card.done) { $('#fb').textContent = 'It was ' + R.card.notes.map(PE.noteLabel).join(' '); this.done(R, false, p.timeLimitMs, 900); } }, p.timeLimitMs);
@@ -1386,7 +1389,7 @@ td.n{white-space:nowrap}
       $('#controls').innerHTML = '<button class="btn go" type="button" data-act="go">Start</button>' +
         '<div class="step" role="group" aria-label="Tempo"><button type="button" data-act="slower" aria-label="Slower">−</button><span id="tempoV">♩ = ' + R.tempo + '</span><button type="button" data-act="faster" aria-label="Faster">+</button></div>' +
         ['drums', 'bass', 'comp'].map(k => '<button class="btn" type="button" data-act="part-' + k + '" aria-pressed="' + R.parts[k] + '">' + { drums: 'Drums', bass: 'Bass', comp: 'Chords' }[k] + (R.parts[k] ? ' on' : ' off') + '</button>').join('');
-      live('<span>' + R.bars.length + ' bars × ' + R.choruses + ' choruses</span>');
+      live('<span>The band plays ' + R.bars.length + ' bars, ' + R.choruses + ' times through. Press Start and improvise over it.</span>');
     },
     chordAt(R, gb) { const bar = R.bars[Math.floor(gb / 4) % R.bars.length], beat = ((gb % 4) + 4) % 4; return bar[Math.min(bar.length - 1, Math.floor(beat / (4 / bar.length)))]; },
     showChord(R, gb, barIdx) {
@@ -1422,11 +1425,11 @@ td.n{white-space:nowrap}
         const rel = performance.now() - R.t0, gb = Math.floor(rel / R.beatMs);
         if (gb !== R.gbShown) {
           R.gbShown = gb;
-          if (gb < 0) live('<span>Count-in <b>' + (-gb) + '</b></span>');
+          if (gb < 0) live('<span>Get ready, counting in: <b>' + (-gb) + '</b></span>');
           else if (gb < R.total) {
             const bar = Math.floor(gb / 4); this.showChord(R, gb, bar % R.bars.length);
             document.querySelectorAll('#gBeats i').forEach((el, i) => el.classList.toggle('x', i === gb % 4));
-            live('<span>Chorus <b>' + (Math.floor(bar / R.bars.length) + 1) + '</b> of ' + R.choruses + '</span>');
+            live('<span>Time through: <b>' + (Math.floor(bar / R.bars.length) + 1) + '</b> of ' + R.choruses + '</span>');
             setProg(gb / R.total);
           }
         }
@@ -1487,11 +1490,11 @@ td.n{white-space:nowrap}
     { id: 'bass', engine: 'flash', title: 'Bass clef notes', minutes: 3, params: { clef: 'bass', low: 'E2', high: 'C4', key: 'C', count: 30 } },
     { id: 'grand-bb', engine: 'flash', title: 'Grand staff in B♭', minutes: 4, params: { clef: 'grand', low: 'F2', high: 'F5', key: 'Bb', accidentals: 0.1, count: 30 } },
     { id: 'intervals', engine: 'flash', title: 'Treble intervals', minutes: 4, params: { clef: 'treble', low: 'C4', high: 'A5', key: 'C', chord: 2, intervals: [3, 4, 5, 6], count: 25 } },
-    { id: 'phrase-g', engine: 'phrase', title: 'Reading phrase in G', minutes: 4, instructions: 'Look it over, then play it through without stopping, even if a note goes wrong.',
+    { id: 'phrase-g', engine: 'phrase', title: 'Reading phrase in G', minutes: 4, instructions: 'Press Start. You get time to read the music, then the metronome counts you in. Play along with the click and don\'t stop for wrong notes.',
       params: { tempo: 66, phrases: [{ abc: 'X:1\nM:3/4\nL:1/8\n%%staves {RH LH}\nV:RH clef=treble\nV:LH clef=bass\nK:G\n[V:RH] B2 AG AB | c2 B2 A2 | G2 AB cd | e4 d2 | c2 BA Bc | d2 c2 B2 | A2 GF GA | G6 |]\n[V:LH] G,6 | A,6 | B,6 | C4 B,2 | A,6 | F,6 | D,6 | G,,6 |]' }] } },
     { id: 'blues-c', engine: 'scale', title: 'C minor blues scale', minutes: 4, params: { root: 'C', scale: 'minor_blues', octaves: 2, tempo: 80, hands: 'RH' } },
     { id: 'mixo-f', engine: 'scale', title: 'F mixolydian in thirds', minutes: 4, params: { root: 'F', scale: 'mixolydian', pattern: 'thirds', tempo: 72, hands: 'RH' } },
-    { id: 'jam-f', engine: 'groove', title: 'F blues jam', minutes: 5, instructions: 'Improvise with the F minor blues scale. Leave space between phrases.', params: { key: 'F', progression: 'blues12', tempo: 100, feel: 'swing', scaleMode: 'blues', choruses: 4 } }
+    { id: 'jam-f', engine: 'groove', title: 'F blues jam', minutes: 5, instructions: 'Press Start and a band plays a blues in F. Improvise on the piano using only the lit keys (the F minor blues scale). Play a short idea, then rest for a moment before the next one.', params: { key: 'F', progression: 'blues12', tempo: 100, feel: 'swing', scaleMode: 'blues', choruses: 4 } }
   ];
   renderItems($('#freeItems'), FREE, 'free');
 
